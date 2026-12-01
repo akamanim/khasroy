@@ -112,6 +112,7 @@ export function InvoicesApp() {
   const [chatBusy, setChatBusy] = useState(false);
   const [note, setNote] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
   const pageRef = useRef<HTMLElement>(null);
 
   const problems = useMemo(() => validate(input), [input]);
@@ -180,6 +181,32 @@ export function InvoicesApp() {
       setNote(error instanceof Error ? error.message : "Ошибка. Попробуйте ещё раз.");
     } finally {
       setChatBusy(false);
+    }
+  }
+
+  async function photo() {
+    setShown(true);
+    if (!invoice) return setNote("Заполните накладную правильно, потом скачайте фото.");
+    setImgBusy(true);
+    try {
+      const [{ buildInvoiceImage, loadImageFonts }, reg, bold] = await Promise.all([
+        import("@/lib/invoice/image"),
+        fetch("/fonts/DejaVuSans.ttf").then((r) => r.arrayBuffer()),
+        fetch("/fonts/DejaVuSans-Bold.ttf").then((r) => r.arrayBuffer()),
+      ]);
+      const family = await loadImageFonts(reg, bold);
+      const blob = await buildInvoiceImage(invoice, family);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = invoice.fileName.replace(/\.pdf$/, ".jpg");
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (error) {
+      console.error(error);
+      setNote("Не удалось создать фото. Попробуйте «Скачать PDF».");
+    } finally {
+      setImgBusy(false);
     }
   }
 
@@ -265,6 +292,7 @@ export function InvoicesApp() {
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={save}>Сохранить</button>
             <button type="button" className={styles.primary} disabled={pdfBusy} onClick={() => void pdf()}>{pdfBusy ? "Готовлю PDF…" : "Скачать PDF"}</button>
+            <button type="button" className={styles.primary} disabled={imgBusy} onClick={() => void photo()}>{imgBusy ? "Готовлю фото…" : "Скачать фото"}</button>
             <button type="button" className={styles.ghost} onClick={() => { setShown(true); if (invoice) window.print(); else setNote("Заполните накладную правильно, потом печатайте."); }}>Печать</button>
             <button type="button" className={styles.ghost} onClick={fresh}>Новая</button>
           </div>
