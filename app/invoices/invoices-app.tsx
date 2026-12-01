@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   MAX_ITEMS, UNITS, buildInvoice, dateInWords, emptyItem, formatMoney, isValid, newInvoiceInput, validate,
   type Invoice, type InvoiceInput, type Unit,
@@ -26,6 +26,34 @@ const writeSaved = (list: Saved[]) => {
     /* память браузера недоступна — список просто не сохранится */
   }
 };
+
+/** Лист накладной всегда рисуется в ширину 1000px и сжимается под экран — без горизонтальной прокрутки. */
+function FitSheet({ invoice, input }: { invoice: Invoice; input: InvoiceInput }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, height: 0 });
+  useLayoutEffect(() => {
+    const el = box.current;
+    const sheet = inner.current;
+    if (!el || !sheet) return;
+    const update = () => {
+      const scale = Math.min(1, el.clientWidth / 1000);
+      setFit({ scale, height: sheet.offsetHeight * scale });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    ro.observe(sheet);
+    return () => ro.disconnect();
+  }, [invoice]);
+  return (
+    <div ref={box} className={styles.fit} style={{ height: fit.height || undefined }}>
+      <div ref={inner} className={`${styles.fitInner} invoice-fit`} style={{ transform: `scale(${fit.scale})` }}>
+        <Sheet invoice={invoice} input={input} />
+      </div>
+    </div>
+  );
+}
 
 function Sheet({ invoice, input }: { invoice: Invoice; input: InvoiceInput }) {
   return (
@@ -190,7 +218,7 @@ export function InvoicesApp() {
   return (
     // Глобальный CSS превращает <main> в сетку консоли — здесь сбрасываем.
     <main className={styles.page} style={{ display: "block", maxWidth: "none" }}>
-      <style>{`@media print{@page{size:A4 landscape;margin:10mm}body *{visibility:hidden!important}.invoice-sheet,.invoice-sheet *{visibility:visible!important}.invoice-sheet{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;padding:0!important}}`}</style>
+      <style>{`@media print{@page{size:A4 landscape;margin:10mm}body *{visibility:hidden!important}.invoice-fit,.invoice-sheet,.invoice-sheet *{visibility:visible!important}.invoice-fit{transform:none!important;position:absolute;left:0;top:0;width:100%!important}.invoice-sheet{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;padding:0!important}}`}</style>
       <div className={styles.shell}>
         <header className={styles.header}>
           <h1>Накладные</h1>
@@ -216,13 +244,13 @@ export function InvoicesApp() {
             <label>Номер (необязательно)<input value={input.number} maxLength={40} onChange={(e) => patch({ number: e.target.value })} /></label>
             <label>Поставщик<input value={input.supplier} maxLength={100} onChange={(e) => patch({ supplier: e.target.value })} /></label>
             <label>Покупатель<input value={input.buyer} maxLength={100} onChange={(e) => patch({ buyer: e.target.value })} /></label>
-            <label>Телефон<input type="tel" value={input.phone} maxLength={30} onChange={(e) => patch({ phone: e.target.value })} /></label>
+            <label>Телефон<input type="tel" inputMode="tel" value={input.phone} maxLength={30} onChange={(e) => patch({ phone: e.target.value })} /></label>
           </div>
 
           <h3 className={styles.sectionTitle}>Товары ({input.items.length} из {MAX_ITEMS})</h3>
           {input.items.map((it, i) => (
             <div className={styles.item} key={i}>
-              <label className={styles.name}>Наименование<input value={it.name} maxLength={200} onChange={(e) => patchItem(i, { name: e.target.value })} />{err(problems.items[i]?.name)}</label>
+              <label className={styles.name}>Наименование<input value={it.name} maxLength={200} enterKeyHint="next" autoComplete="off" onChange={(e) => patchItem(i, { name: e.target.value })} />{err(problems.items[i]?.name)}</label>
               <label>Количество<input inputMode="decimal" value={it.qty} onChange={(e) => patchItem(i, { qty: e.target.value })} />{err(problems.items[i]?.qty)}</label>
               <label>Единица<select value={it.unit} onChange={(e) => patchItem(i, { unit: e.target.value as Unit })}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select></label>
               <label>Цена за единицу<input inputMode="decimal" value={it.price} onChange={(e) => patchItem(i, { price: e.target.value })} />{err(problems.items[i]?.price)}</label>
@@ -245,7 +273,7 @@ export function InvoicesApp() {
         {invoice ? (
           <section className={styles.preview}>
             <h3 className={styles.sectionTitle}>Готовая накладная</h3>
-            <div className={styles.scroll}><Sheet invoice={invoice} input={input} /></div>
+            <FitSheet invoice={invoice} input={input} />
           </section>
         ) : null}
 
