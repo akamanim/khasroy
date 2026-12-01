@@ -112,6 +112,7 @@ export function InvoicesApp() {
   const [chatBusy, setChatBusy] = useState(false);
   const [note, setNote] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
+  const pageRef = useRef<HTMLElement>(null);
 
   const problems = useMemo(() => validate(input), [input]);
   const ok = isValid(problems);
@@ -144,7 +145,7 @@ export function InvoicesApp() {
     setEditingId(asCopy ? null : s.id);
     setShown(true);
     setNote(asCopy ? "Копия создана — проверьте номер и дату." : "Накладная открыта.");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    pageRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
   function remove(s: Saved) {
     if (!window.confirm("Удалить накладную?")) return;
@@ -217,8 +218,8 @@ export function InvoicesApp() {
 
   return (
     // Глобальный CSS превращает <main> в сетку консоли — здесь сбрасываем.
-    <main className={styles.page} style={{ display: "block", maxWidth: "none" }}>
-      <style>{`@media print{@page{size:A4 landscape;margin:10mm}body *{visibility:hidden!important}.invoice-fit,.invoice-sheet,.invoice-sheet *{visibility:visible!important}.invoice-fit{transform:none!important;position:absolute;left:0;top:0;width:100%!important}.invoice-sheet{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;padding:0!important}}`}</style>
+    <main ref={pageRef} className={styles.page} style={{ display: "block", maxWidth: "none" }}>
+      <style>{`@media print{@page{size:A4 landscape;margin:10mm}html,body{height:auto!important;overflow:visible!important}main{height:auto!important;overflow:visible!important}body *{visibility:hidden!important}.invoice-fit,.invoice-sheet,.invoice-sheet *{visibility:visible!important}.invoice-fit{transform:none!important;position:absolute;left:0;top:0;width:100%!important}.invoice-sheet{position:absolute;left:0;top:0;width:100%;border:0!important;box-shadow:none!important;padding:0!important}}`}</style>
       <div className={styles.shell}>
         <header className={styles.header}>
           <h1>Накладные</h1>

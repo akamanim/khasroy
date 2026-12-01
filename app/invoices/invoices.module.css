@@ -1,11 +1,11 @@
-.page { min-height: 100vh; background: #0e0f13; color: #e9eaf0; font: 16px/1.45 system-ui, sans-serif; padding: 16px; }
+.page { height: 100vh; height: 100dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; background: #0e0f13; color: #e9eaf0; font: 16px/1.45 system-ui, sans-serif; padding: 16px; }
 .shell { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .shell > * { min-width: 0; }
 .header h1 { margin: 0 0 4px; font-size: 26px; }
 .header p { margin: 0; color: #9aa0b4; }
 .card, .preview { background: #171923; border: 1px solid #262a3a; border-radius: 14px; padding: 16px; }
-.label, .grid label, .item label { display: grid; gap: 4px; font-size: 13px; color: #9aa0b4; }
-.card input, .card select, .card textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: 16px; color: #fff; background: #0e0f13; border: 1px solid #303548; border-radius: 10px; }
+.label, .grid label, .item label { min-width: 0; display: grid; gap: 4px; font-size: 13px; color: #9aa0b4; }
+.card input, .card select, .card textarea { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: 16px; color: #fff; background: #0e0f13; border: 1px solid #303548; border-radius: 10px; }
 .card textarea { margin: 6px 0 10px; resize: vertical; }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .sectionTitle { margin: 18px 0 8px; font-size: 16px; }
@@ -67,3 +67,7 @@
   .rowBtns { display: grid; grid-template-columns: repeat(3, 1fr); }
   .rowBtns > button { padding: 11px 6px; }
 }
+
+/* iOS Safari: у type=date своя ширина и высота — выравниваем по остальным полям */
+.card input[type="date"] { display: block; min-height: 46px; text-align: left; }
+.card input[type="date"]::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
