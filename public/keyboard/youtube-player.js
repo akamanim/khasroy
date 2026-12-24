@@ -54,7 +54,7 @@ export function createYouTube(panel,notify,initialRate){
   loading.textContent='Открываем YouTube…'
   panel.append(loading)
   let api,frame,clip,tick,timeout,attempt=0,disposed=false,ready=false,failed=false
-  let metadataTimer,durationSent=0
+  let metadataTimer,stallTimer,durationSent=0
   let played=false,playing=false,wantPlay=false,ended=false,rate=initialRate,seekUntil=0
   const args=()=>({videoId:clip.yt,startSeconds:clip.start,endSeconds:clip.end})
   function announceDuration(){
@@ -81,6 +81,19 @@ export function createYouTube(panel,notify,initialRate){
       notice.append(' ',a)
     }
   }
+  function watchStart(){
+    if(stallTimer||disposed||failed)return
+    stallTimer=setTimeout(()=>{
+      stallTimer=null
+      if(!disposed&&!failed&&ready&&api.getPlayerState()!==1&&!document.hidden){
+        message('Видео долго загружается. Нажмите «Слушать» ещё раз или откройте отрывок на YouTube.',true)
+      }
+    },9500)
+  }
+  function cancelWatch(){
+    clearTimeout(stallTimer)
+    stallTimer=null
+  }
   function setPlaying(state){
     playing=state
     clearInterval(tick)
@@ -88,11 +101,13 @@ export function createYouTube(panel,notify,initialRate){
     notify(playing,played)
   }
   function stop(){
+    cancelWatch()
     wantPlay=false
     if(ready)api.pauseVideo()
     setPlaying(false)
   }
   function fail(reason){
+    cancelWatch()
     clearTimeout(timeout)
     clearTimeout(metadataTimer)
     failed=true
@@ -121,7 +136,11 @@ export function createYouTube(panel,notify,initialRate){
   }
   function onState(state){
     if(!ready||failed)return
-    if(state===1){
+    if(state===3){
+      watchStart()
+      announceDuration()
+    }else if(state===1){
+      cancelWatch()
       if(document.hidden||document.querySelector('dialog[open]')){stop();return}
       message()
       // Replaying through YouTube's controls can restart the whole video.
@@ -134,6 +153,7 @@ export function createYouTube(panel,notify,initialRate){
       checkBoundary()
       announceDuration()
     }else if(state===0||state===2){
+      if(state===0||played)cancelWatch()
       if(state===0)ended=true
       setPlaying(false)
     }else if(state===5){
@@ -155,12 +175,14 @@ export function createYouTube(panel,notify,initialRate){
       return
     }
     if(wantPlay && !document.hidden && !document.querySelector('dialog[open]')){
+      watchStart()
       api.loadVideoById(args())
     }else{
       api.cueVideoById(args())
     }
   }
   function connect(){
+    cancelWatch()
     const tag=++attempt
     const current=()=>!disposed&&attempt===tag
     clearTimeout(timeout)
@@ -180,6 +202,7 @@ export function createYouTube(panel,notify,initialRate){
       frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen'
       frame.allowFullscreen=true
       frame.referrerPolicy='strict-origin-when-cross-origin'
+      const initial=clip
       const params=new URLSearchParams({enablejsapi:1,origin:location.origin,playsinline:1,controls:1,hl:'ru',start:Math.floor(clip.start),end:Math.ceil(clip.end)})
       frame.src='https://www.youtube-nocookie.com/embed/'+clip.yt+'?'+params
       loading.hidden=true
@@ -193,12 +216,20 @@ export function createYouTube(panel,notify,initialRate){
           clearTimeout(timeout)
           api=e.target
           ready=true
-          cue()
+          // When the URL already points to the exact cue, reloading the same
+          // video at startup can discard the iframe's preloaded media.
+          if(initial===clip&&Number.isInteger(clip.start)&&Number.isInteger(clip.end)){
+            if(wantPlay&&!document.hidden&&!document.querySelector('dialog[open]')){
+              watchStart()
+              api.playVideo()
+            }else message('Нажмите «Слушать», чтобы запустить отрывок.')
+          }else cue()
           announceDuration()
         },
         onStateChange:e=>{if(current())onState(e.data)},
         onAutoplayBlocked:()=>{
           if(!current()||failed)return
+          cancelWatch()
           wantPlay=false
           setPlaying(false)
           message(blocked)
@@ -209,6 +240,7 @@ export function createYouTube(panel,notify,initialRate){
   }
   function load(next,auto){
     if(!/^[A-Za-z0-9_-]{11}$/.test(next.yt))throw new TypeError('Некорректная ссылка YouTube')
+    cancelWatch()
     const changed=next.yt!==clip?.yt
     const reuse=!changed&&ready&&!failed&&played&&api.getDuration()>next.start
     clip=next
@@ -216,7 +248,7 @@ export function createYouTube(panel,notify,initialRate){
     seekUntil=0
     setPlaying(false)
     wantPlay=Boolean(auto)
-    if(changed)connect()
+    if(changed||failed)connect()
     else if(ready&&!failed){
       // A new exercise can reuse the same video with a different interval.
       durationSent=0
@@ -225,6 +257,7 @@ export function createYouTube(panel,notify,initialRate){
       // Skip a full reload for each line of a long video. seekTo cancels
       // endSeconds, so checkBoundary also stops the reused player.
       if(reuse&&wantPlay&&!document.hidden&&!document.querySelector('dialog[open]')){
+        watchStart()
         seekStart()
         api.playVideo()
         if(api.getPlayerState()===1)onState(1)
@@ -236,6 +269,7 @@ export function createYouTube(panel,notify,initialRate){
     if(!ready){wantPlay=true;return}
     message()
     if(api.getDuration()>0&&clip.start>=api.getDuration()){cue();return}
+    watchStart()
     if(ended||fromStart||api.getCurrentTime()>=clip.end||api.getCurrentTime()<clip.start-.1){
       ended=false
       if(api.getPlayerState()===5)api.playVideo()
@@ -243,6 +277,7 @@ export function createYouTube(panel,notify,initialRate){
     }else api.playVideo()
   }
   function destroy(){
+    cancelWatch()
     disposed=true
     clearTimeout(timeout)
     clearInterval(tick)
