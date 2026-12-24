@@ -9,7 +9,7 @@ export async function GET() {
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://kebzlrmzbygxwfubnykq.supabase.co; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
+      "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://kebzlrmzbygxwfubnykq.supabase.co; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'",
       "Referrer-Policy": "no-referrer",
     },
   });

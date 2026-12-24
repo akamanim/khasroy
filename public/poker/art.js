@@ -18,7 +18,7 @@ export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤']
 export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада']
 export function portrait(n=0,color=0){
  const a=Number(n)&7,c=colors[color]?color:0
- return '<span class="portrait face'+a+'" style="--sprites:url(/poker/'+(a<4?'guests':'players')+'.webp);--xy:'+(a%2*100)+'% '+(a%4>1?100:0)+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
+ return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+(a>=4?100:0)+'%;--sprites:url(/poker/'+(a<4?'guests':'players')+'.webp);--xy:'+(a%2*100)+'% '+(a%4>1?100:0)+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
 }
 export function chip(c='red',n=1){
  return '<span class="stack '+c+'">'+Array.from({length:n},(_,i)=>'<i style="--n:'+i+'"></i>').join('')+'</span>'
@@ -32,6 +32,8 @@ const back='<span class="card back"><b>♠</b></span>'
 function pair(cards){return cards?.length?cards.map(face).join(''):back+back}
 export const positions={1:[0],2:[0,3],3:[0,2,4],4:[0,1,3,5],5:[0,1,2,4,5],6:[0,1,2,3,4,5]}
 export const stages={preflop:'Префлоп',flop:'Флоп',turn:'Тёрн',river:'Ривер',end:'Итоги'}
+let director
+export function useStage(stage){director=stage}
 let shown=new Map(),stamp='',lastBoard='',lastHero=''
 export const where=id=>shown.get(id)
 function set(id,html){
@@ -97,8 +99,10 @@ export function paint(scene){
  $('modename').textContent=room?'Онлайн':'Тренировка'
  $('mode').classList.toggle('online',!!room)
  $('skyline').classList.toggle('mine',!!g?.legal)
+ director?.sync(scene)
 }
 export function bubble(message){
+ director?.reaction(message)
  const pos=where(message.sender)
  if(pos==null)return
  const box=document.createElement('div')

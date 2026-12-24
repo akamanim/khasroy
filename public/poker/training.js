@@ -270,7 +270,7 @@ function advance(g, after, now) {
         if (!p.folded && !p.allIn && (p.bet < g.currentBet || active.length > 1 && p.acted < 0)) {
             g.turn = i;
             g.deadline = now + 30_000;
-            g.botDue = p.bot ? now + randomInt(1500, 2801) : 0;
+            g.botDue = p.bot ? now + randomInt(1000, 1801) + styleFor(p).think : 0;
             return;
         }
     }
@@ -379,17 +379,35 @@ function equity(g, p) {
         fair: 1 / (opponents + 1)
     };
 }
+// Values modify decision style only. Equity still uses the actor's own hand
+// plus the public board. Human seats never use a bot's strategy or clock.
+const styles = [
+  // think time, looseness, raise chances (strong / playable / bluff), pot sizing %
+  [535,  0, 53,19, 4,35,85],
+  [765, -5, 50,12, 2,26,68],
+  [960, -4, 63,16, 3,41,74],
+  [250,  4, 68,31, 8,49,99],
+  [670,  1, 39,15, 4,32,77],
+  [525,  3, 59,24,13,38,89],
+  [105,  7, 72,38,12,54,108],
+  [850, -2, 55,17, 3,37,81],
+];
+function styleFor(p) {
+  const [think, loose, power, probe, bluff, low, high] = styles[p.avatar] || styles[0];
+  return {think, loose, power, probe, bluff, low, high};
+}
 function playBot(g, p, now) {
     const { chance, fair } = equity(g, p);
     const { call, min, max, canRaise, canAllIn } = options(g, p);
     const pot = sum(g);
     const odds = call / (pot + call);
-    const roll = randomInt(100);
+    const style = styleFor(p);
+  const roll = randomInt(100);
     const strong = chance > fair * 1.65 || chance > 0.68;
-    if (call && chance + (randomInt(14) - 4) / 100 < odds && roll > 9) {
+    if (call && chance + (randomInt(14) - 4 + style.loose) / 100 < odds && roll > style.bluff + 5) {
         apply(g, p.id, "fold", 0, now);
-    } else if (canRaise && roll < (strong ? 53 : chance > fair ? 19 : 4)) {
-        const target = g.currentBet + (pot + call) * randomInt(35, 85) / 100;
+    } else if (canRaise && roll < (strong ? style.power : chance > fair ? style.probe : style.bluff)) {
+        const target = g.currentBet + (pot + call) * randomInt(style.low, style.high) / 100;
         const amount = Math.min(max, Math.max(min, Math.round(target / SB) * SB));
         apply(g, p.id, "raise", amount, now);
     } else if (!canRaise && canAllIn && strong && roll < 45) {

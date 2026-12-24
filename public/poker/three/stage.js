@@ -1,0 +1,323 @@
+import * as T from './three.js'
+import {world,disposeFigure} from './world.js'
+import {lighting,point,clamp} from './loft.js'
+import {actor} from './actors.js'
+
+const $=id=>document.getElementById(id)
+const seconds=()=>performance.now()*.001
+const actions=['clap','laugh','cool','think','wow','fire','respect','angry']
+const traits=['Ровный темп · меняет тактику','Наблюдает и ждёт сильную руку','Терпеливый стратег','Быстро поднимает ставку','Играет сдержанно, любит ловушки','Уверенный блеф','Рискует и играет быстро','Спокойно оценивает шансы']
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const prefer=()=>{try{return localStorage.getItem('sky.director')!=='off'}catch{return true}}
+async function renderer(canvas,small=false){
+ const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:small?'low-power':'high-performance',premultipliedAlpha:true})
+ if(context){
+  const gpu=new T.WebGLRenderer({canvas,alpha:true,antialias:true,context})
+  gpu.setClearColor(0x080c18,0)
+  gpu.outputColorSpace=T.SRGBColorSpace
+  gpu.kind='gpu'
+  return gpu
+ }
+ return (await import('./soft.js')).software(canvas)
+}
+const write=(el,k,v)=>{if(el&&el.style[k]!==v)el.style[k]=v}
+const px=n=>Math.round(n)+'px'
+const clock=(el,visible)=>{if(el.hidden===visible)el.hidden=!visible}
+export async function stage({where,toast}){
+ const canvas=$('world'),panel=$('cameraPanel'),room=$('arena')
+ const paint=await renderer(canvas)
+ const gpu=paint.kind==='gpu',w=world({gpu})
+ if(gpu){
+  paint.shadowMap.enabled=true;paint.shadowMap.type=T.PCFSoftShadowMap
+  const sun=w.light,shadow=sun.shadow
+  sun.castShadow=true;shadow.mapSize.set(1024,1024)
+  Object.assign(shadow.camera,{left:-3.45,right:3.45,bottom:-3.45,top:3.45,near:.5,far:13})
+  shadow.camera.updateProjectionMatrix();shadow.bias=-.0008;shadow.normalBias=.014
+ }
+ let size='',width,height,mobile=false,rot=0,pitch=28,zoom=1,manual=false,focus='',until=0,timer,shotAt=0
+ let state,prev=0,raf=0,lastCamera='',actors=[],thumbnail,preview,picking,slow=0,ratio=1
+ let lastHand='',locked=false
+ const lastLabels=new Map()
+ const projection=point(0,0,0)
+ function measure(){
+  const ww=room.clientWidth,hh=room.clientHeight
+  if(!ww||!hh||size===ww+'x'+hh)return
+  size=ww+'x'+hh;width=ww;height=hh
+  mobile=ww/hh<.95
+  document.body.classList.toggle('portraitRoom',mobile)
+  ratio=gpu?Math.min(devicePixelRatio||1,2,Math.sqrt(2260000/(ww*hh))):Math.min(1.6,devicePixelRatio||1.25,Math.sqrt(1090000/(ww*hh)))
+  paint.setSize(Math.round(ww*ratio),Math.round(hh*ratio),false)
+  w.layout(mobile)
+  if(!focus)reset(false)
+ }
+ function flash(){
+  if(!motion.matches)$('world').animate?.([{opacity:.73},{opacity:1}],{duration:230})
+ }
+ function reset(fade=true){
+  clearTimeout(timer)
+  if(fade&&(focus||manual))flash()
+  focus='';until=0;manual=false
+  rot=0;pitch=mobile?46:28;zoom=1
+  panel.hidden=true
+ }
+ function single(id,automatic=false){
+  if(!w.users.has(id))return
+  panel.hidden=true
+  flash()
+  focus=id;shotAt=seconds()
+  until=automatic?shotAt+2.32:0
+  zoom=1;rot=.11;pitch=0;manual=!automatic
+ }
+ function pan(dir){
+  const ids=[...w.users.keys()]
+  single(ids[(ids.indexOf(focus)+dir+ids.length)%ids.length])
+ }
+ function cinematic(id,delay=0){
+  if(manual||motion.matches||!$('cinematic').checked||$('sheet').open||!panel.hidden)return
+  clearTimeout(timer)
+  timer=setTimeout(()=>{if(!manual&&!$('sheet').open&&$('cinematic').checked)single(id,true)},delay)
+ }
+ function sync(scene){
+  state=scene
+  const g=scene.game,people=g?g.players:scene.room?.members
+  if(!people?.length)return
+  const players=people.map(p=>({...p,pos:where(p.id)})).filter(p=>p.pos!=null)
+  const key=(scene.room?.code||'practice')+'-'+(g?.hand||0)
+  if(key!==lastHand){
+   if(until||focus)reset()
+   lastHand=key;clearTimeout(timer)
+  }
+  const award=w.sync({game:g,players,key,me:scene.me.id},seconds())
+  actors=players
+  if(focus&&!w.users.has(focus))reset()
+  lastLabels.clear()
+  for(const p of players){
+   const tag=document.querySelector('#badges .p'+p.pos)
+   if(!tag)continue
+   tag.tabIndex=0
+   tag.setAttribute('role','button')
+   tag.setAttribute('aria-label',p.id===scene.me.id?'Мой персонаж':'Крупный план · '+p.name)
+   tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click()}}
+   lastLabels.set(p.id,tag)
+  }
+  if(award)cinematic(award,755)
+ }
+ function reaction(msg){
+  const now=seconds(),id=msg.sender
+  w.motion(id,actions[msg.reaction]||'talk',now)
+  if(msg.reaction>=0&&(id===state.me.id||state.room)&&state.game?.phase!=='end')cinematic(id,80)
+ }
+ function project(v){
+  projection.copy(v).project(w.cam)
+  return {x:width*(.5+.5*projection.x),y:height*(.5-.5*projection.y)}
+ }
+ function updateLabels(t){
+  const detail=w.users.get(focus)
+  const cut=!!detail
+  const moving=!!(manual||cut)
+  document.body.classList.toggle('detail',cut)
+  document.body.classList.toggle('orbit',moving)
+  clock($('lens'),cut)
+  clock($('centerCam'),manual&&!cut)
+  clock($('closeTag'),cut)
+  if(cut){
+   const caption=detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
+   if($('closeTag').textContent!==caption)$('closeTag').textContent=caption
+  }
+  const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:rot
+  const panorama=(50+Math.sin(angle)*43).toFixed(1)+'%'
+  if(lastCamera!==panorama){
+   document.body.style.setProperty('--pan',panorama)
+   lastCamera=panorama
+  }
+  const markers=[],r=mobile?42:Math.min(86,Math.max(58,width*.067))
+  for(const [id,u] of w.users){
+   const name=lastLabels.get(id)
+   if(!name)continue
+   const p=u.p
+   const own=p.pos===0
+   const pt=project(u.seat.point(0,1.15,.05))
+   const box=document.querySelector('#clouds .p'+p.pos)
+   if(box){
+    clock(box,!cut||id===focus)
+    const pad=mobile?width*.20:width*.105
+    write(box,'left',px(cut?(mobile?width*.28:width*.72):clamp(pt.x,pad,width-pad)))
+    write(box,'top',px(cut?height*(mobile?.29:.36):Math.max(box.offsetHeight+(mobile?29:4),pt.y-6)))
+   }
+   if(own)continue
+   clock(name,!cut)
+   if(cut)continue
+   let x=clamp(pt.x,r+3,width-r-3)
+   const high=mobile?41:25
+   let y=clamp(pt.y-(mobile?23:28),high,height-80)
+   if(!mobile&&height<415&&!manual){
+    y=([0,.19,.078,.052,.078,.19][p.pos])*height+1
+    if(p.pos===2||p.pos===4)x+=p.pos===2?-18:18
+   }
+   if(mobile){
+    if(p.pos===3&&!manual)y=Math.max(46,y)
+    if(p.pos===2||p.pos===4)y=Math.max(88,y)
+   }
+   for(const mark of markers){
+    if((manual||mobile)&&Math.abs(x-mark.x)<2*r-5&&Math.abs(y-mark.y)<(mobile?40:35))y=mark.y+(mobile?43:36)
+   }
+   markers.push({x,y})
+   write(name,'left',px(x));write(name,'top',px(y))
+   write(name,'visibility',box?'hidden':'')
+  }
+  if(!moving){
+   const pot=project(point(.225,.027,mobile?-.55:-.44))
+   write($('center'),'left',px(pot.x+4));write($('center'),'top',px(pot.y-3))
+  }else{
+   write($('center'),'left','');write($('center'),'top','')
+  }
+ }
+ function start(){
+  document.body.classList.add('spatial')
+  canvas.hidden=$('cinema').hidden=false
+  measure()
+  step(performance.now())
+ }
+ function step(ms){
+  if(locked)return
+  const t=ms*.001
+  try{
+   if(document.hidden||!state||t-prev<(gpu?.016:.033)){raf=requestAnimationFrame(step);return}
+   if(until&&t>=until)reset()
+   if($('sheet').open&&!picking&&prev&&t-prev<.2){raf=requestAnimationFrame(step);return}
+   measure()
+   const dt=Math.min(Math.max(.001,t-prev),.11)
+   prev=t
+   if(picking&&picking.target.isConnected&&$('sheet').open){
+    pickFrame(t,dt)
+   }else{
+    if(picking){disposeFigure(picking.figure.root);picking=null}
+    const id=focus
+    const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):zoom
+    w.frame({time:t,dt,width,height,rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches})
+    paint.render(w.scene,w.cam)
+    updateLabels(t)
+    if(t>2&&dt>(gpu?.062:.113)&&!id&&ratio>(gpu?.98:.72)&&++slow>45){
+     ratio*=.83;slow=0
+     paint.setSize(Math.round(width*ratio),Math.round(height*ratio),false)
+    }
+   }
+   raf=requestAnimationFrame(step)
+  }catch(e){
+   locked=true;console.warn('Skyline 3D:',e)
+   ui.onFail?.()
+   toast('Перешли на облегчённый стол. Партия продолжается.')
+  }
+ }
+ let gesture=null,fingers=new Map(),apart=0
+ function span(){
+  const [a,b]=[...fingers.values()]
+  return Math.hypot(a.x-b.x,a.y-b.y)
+ }
+ function clearFocusTimer(){
+  manual=true;until=0;clearTimeout(timer)
+ }
+ canvas.onpointerdown=e=>{
+  if(!panel.hidden){panel.hidden=true;return}
+  canvas.setPointerCapture(e.pointerId)
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+  if(fingers.size===2){apart=span();gesture=null;return}
+  gesture={x:e.clientX,y:e.clientY,rot,pitch}
+ }
+ canvas.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+  if(fingers.size===2){
+   const curr=span()
+   clearFocusTimer();zoom=clamp(zoom*curr/Math.max(1,apart),.82,1.48);apart=curr;return
+  }
+  if(!gesture)return
+  const dx=(e.clientX-gesture.x),dy=(e.clientY-gesture.y)
+  if(!gesture.drag&&Math.hypot(dx,dy)<5)return
+  gesture.drag=true;clearFocusTimer()
+  if(focus){
+   rot=clamp(gesture.rot-dx/width*3,-1.12,1.12)
+   pitch=clamp(gesture.pitch+dy/height*.75,-.14,.41)
+  }else{
+   rot=gesture.rot-dx/Math.min(width,height)*3.7
+   pitch=clamp(gesture.pitch+dy/height*63,18,72)
+  }
+ }
+ canvas.onpointercancel=e=>{fingers.delete(e.pointerId);gesture=null}
+ canvas.onpointerup=e=>{
+  fingers.delete(e.pointerId)
+  if(gesture&&!gesture.drag){
+   if(focus)reset()
+   else {
+    const bounds=canvas.getBoundingClientRect()
+    const x=e.clientX-bounds.left,y=e.clientY-bounds.top
+    let closest=null,best=Infinity
+    for(const [id,u] of w.users){
+     const a=project(u.seat.point(0,.76,.08)),b=project(u.seat.point(.49,.25,.15))
+     const dist=Math.hypot(a.x-x,a.y-y)
+     if(dist<best&&dist<Math.max(41,Math.hypot(b.x-a.x,b.y-a.y))){closest=id;best=dist}
+    }
+    if(closest)single(closest)
+    else if(!manual){clearFocusTimer();zoom=1.22;pitch=mobile?59:53}
+    else reset()
+   }
+  }
+  gesture=null
+ }
+ canvas.onwheel=e=>{e.preventDefault();clearFocusTimer();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.84,1.47)}
+ $('cameraBtn').onclick=()=>{panel.hidden=!panel.hidden}
+ $('fromSeat').onclick=()=>reset()
+ $('fromTop').onclick=()=>{reset();clearFocusTimer();pitch=mobile?65:60;zoom=1.05}
+ $('myShot').onclick=()=>single(w.users.has(state.me.id)?state.me.id:actors[0].id)
+ $('cinematic').checked=prefer()&&!motion.matches
+ $('cinematic').onchange=e=>{try{localStorage.setItem('sky.director',e.target.checked?'on':'off')}catch{}if(!e.target.checked&&until)reset()}
+ $('overview').onclick=$('centerCam').onclick=()=>reset()
+ $('nextSeat').onclick=()=>pan(1);$('prevSeat').onclick=()=>pan(-1)
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#cinema,#world'))panel.hidden=true})
+ document.addEventListener('keydown',e=>{
+  if($('sheet').open||$('chat').open)return
+  if(e.key==='Escape')reset()
+  if(focus&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))pan(e.key==='ArrowLeft'?-1:1)
+ })
+ canvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault()
+  cancelAnimationFrame(raf);locked=true;ui.onFail?.();toast('Графика приостановлена. Партия продолжается в 2D.')
+ })
+ function select(el){
+  for(const [id,tag] of lastLabels)if(tag===el)single(id)
+ }
+ function pickFrame(t,dt){
+  if(!preview||!picking)return
+  const a=picking, age=t-a.since
+  const angle=a.yaw+(motion.matches?0:.15*Math.sin(age*.72))
+  a.figure.root.rotation.y=angle
+  a.figure.update({time:motion.matches?1:t,dt,look:-angle,focus:false,action:motion.matches?'idle':a.action,elapsed:age})
+  preview.render(a.scene,a.cam)
+ }
+ function showAvatar(index,color){
+  const target=$('model')
+  if(!target||locked)return false
+  if(!thumbnail){
+   thumbnail=document.createElement('canvas');thumbnail.width=480;thumbnail.height=360
+   renderer(thumbnail,true).then(p=>{preview=p}).catch(()=>{thumbnail.remove();thumbnail=null})
+  }
+  if(picking)disposeFigure(picking.figure.root)
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,4/3,.01,10)
+  cam.position.set(0,.84,1.99);cam.lookAt(0,.625,0);lighting(scene)
+  const figure=actor(index,color)
+  scene.add(figure.root)
+  const anim=document.createElement('button')
+  anim.type='button';anim.textContent='Показать эмоцию'
+  const desc=document.createElement('span');desc.textContent=traits[index]
+  target.replaceChildren(thumbnail,desc,anim)
+  picking={target,scene,cam,figure,since:seconds(),yaw:-.15,action:'idle'}
+  let start=null,which=0
+  anim.onclick=()=>{picking.since=seconds();picking.action=['win','clap','laugh','think','wow','respect','lose'][which++%7]}
+  thumbnail.onpointerdown=e=>{start={x:e.clientX,yaw:picking.yaw};thumbnail.setPointerCapture(e.pointerId)}
+  thumbnail.onpointermove=e=>{if(start)picking.yaw=start.yaw+(e.clientX-start.x)*.017}
+  thumbnail.onpointerup=thumbnail.onpointercancel=()=>{start=null}
+  return true
+ }
+ const ui={sync,showAvatar,select,start,reaction}
+ return ui
+}

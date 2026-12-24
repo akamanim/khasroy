@@ -1,4 +1,4 @@
-import {$,icon,esc,colors,portrait,emoji,titles,num,stages} from './art.js'
+import {$,icon,esc,colors,portrait,emoji,titles,num,stages,useStage,where} from './art.js'
 import {S,sign,profile,api,ensure,connect,send,practice,act,talk,toast,noise,mute,init,now,auth} from './session.js'
 const sheet=$('sheet'),contents=$('contents'),pop=$('pop'),chat=$('chat')
 let busy=false,page='',serial='',pickA=0,pickC=0,logKey='',dialogCode=''
@@ -129,7 +129,7 @@ function looks(){
 }
 function bindLooks(){
  function render(){
-  $('model').innerHTML=portrait(pickA,pickC)
+  if(!S.stage?.showAvatar(pickA,pickC))$('model').innerHTML=portrait(pickA,pickC)
   for(const b of $('faces').children){
     b.setAttribute('aria-pressed',String(+b.dataset.face===pickA))
     b.onclick=()=>{pickA=+b.dataset.face;render()}
@@ -173,7 +173,7 @@ function access(create,after){
  })}
 }
 on('account',editor)
-$('badges').onclick=e=>{if(e.target.closest('.p0'))editor()}
+$('badges').onclick=e=>{if(e.target.closest('.p0'))editor();else if(S.stage)S.stage.select(e.target.closest('.badge'))}
 function copyInvite(){
  if(!S.room)return
  const url=location.origin+'/poker?room='+S.room.code
@@ -261,4 +261,25 @@ S.change=()=>{
  if((page==='room'||page==='leave')&&!S.room)dismiss()
  if(chat.open)messages()
 }
+const reveal=()=>{$('curtain').hidden=true}
+const releaseTimer=setTimeout(reveal,7000)
 init().catch(e=>toast(e.message))
+import('./three/stage.js').then(async({stage})=>{
+ const ui=await stage({where,toast})
+ const stop=()=>{
+  S.stage=null;useStage(null)
+  document.body.classList.remove('spatial','detail','orbit','portraitRoom')
+  $('world').hidden=$('cinema').hidden=true
+  for(const b of document.querySelectorAll('#badges .badge,#clouds .bubble'))b.removeAttribute('style')
+  reveal()
+ }
+ ui.onFail=stop
+ S.stage=ui
+ useStage(ui)
+ ui.sync(S)
+ ui.start()
+ if($('model'))ui.showAvatar(pickA,pickC)
+}).catch(err=>{
+ console.warn('3D:',err)
+ toast('Открыли облегчённую версию стола. 3D недоступно в этом браузере.')
+}).finally(()=>{clearTimeout(releaseTimer);reveal()})

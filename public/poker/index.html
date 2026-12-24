@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b111d">
 <meta name="referrer" content="no-referrer">
-<title>Skyline Poker · Пентхаус на 78-м этаже</title>
+<title>Skyline Poker 3D · Пентхаус на 78-м этаже</title>
 <meta name="description" content="Техасский холдем в ночном пентхаусе. Живые столы для 2–6 игроков, игра с друзьями и тренировка. Только игровые фишки.">
 <link rel="icon" href="/poker/mark.svg">
 <link rel="preload" as="image" href="/poker/city.webp">
 <link rel="preload" as="image" href="/poker/desk.svg">
 <link rel="stylesheet" href="/poker/game.css">
 <link rel="stylesheet" href="/poker/panels.css">
+<link rel="stylesheet" href="/poker/three/cinema.css">
+<link rel="modulepreload" href="/poker/three/three.js">
 </head>
 <body>
 <div id="skyline">
@@ -26,6 +28,21 @@
   </div>
  </header>
  <main id="arena">
+  <canvas id="world" hidden aria-label="Трёхмерный покерный стол. Проведите по экрану для поворота камеры."></canvas>
+  <div id="cinema" hidden>
+   <button id="cameraBtn" title="Камера" aria-label="Камера"><svg viewBox="0 0 24 24" class="icon" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="M15 10 22 6v12l-7-4Z"/></svg><span>Камера</span></button>
+   <div id="lens" hidden><button id="prevSeat" aria-label="Предыдущий игрок">‹</button><button id="overview">К столу</button><button id="nextSeat" aria-label="Следующий игрок">›</button></div>
+   <div id="closeTag" hidden></div>
+   <button id="centerCam" hidden>Вернуть камеру</button>
+   <div id="sweep" hidden></div>
+   <div id="cameraPanel" hidden>
+    <button id="fromSeat">За столом</button><button id="fromTop">Вид сверху</button>
+    <button id="myShot">Крупный план</button>
+    <label><input id="cinematic" type="checkbox" checked> Показывать эмоции крупно</label>
+    <small>Проведите по столу, чтобы повернуть камеру. Нажмите на игрока, чтобы рассмотреть его.</small>
+   </div>
+  </div>
+  <div id="curtain"><img src="/poker/mark.svg" alt=""><strong>SKYLINE</strong><span>Готовим стол…</span></div>
   <div id="stage">
    <div class="floor"></div>
    <div id="people"></div>
