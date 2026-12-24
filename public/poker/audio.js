@@ -1,44 +1,100 @@
-// Time ranges in the prerecorded dealer track. All sounds are local recordings.
+import {cues as cast} from './voices/cues.js'
+
+// Times are in the original audio files. A character's voice travels with
+// their avatar, and lip motion follows the player ID (seats can be reused).
 const cues={call:[.08,.66],check:[1.28,.63],raise:[2.48,.76],fold:[3.68,.71],allin:[4.88,.84],bet:[6.08,.69],your:[7.28,.92],flop:[8.48,.78],turn:[9.68,.67],river:[10.88,.64],show:[12.08,1.10],win:[13.28,.90]}
-let ctx,enabled=true,armed=false,voices=true,step=0
-const samples={},sources=new Set()
-const unlock=()=>{
+let ctx,enabled=true,lia=true,people=true,step=0,previewId=0,seated=[]
+const samples=new Map(),sources=new Set()
+const playerFile=n=>'voices/'+n
+function load(file){
+ if(!samples.has(file))samples.set(file,fetch('/poker/'+file+'.mp3')
+  .then(r=>{if(!r.ok)throw Error('Audio unavailable');return r.arrayBuffer()})
+  .then(b=>ctx.decodeAudioData(b))
+  .catch(()=>{samples.delete(file);return null}))
+ return samples.get(file)
+}
+function warm(){
+ if(!enabled||!ctx||!people)return
+ for(const n of seated)if(cast[n])load(playerFile(n))
+}
+export function seatVoices(players=[]){
+ const next=players.map(p=>p.avatar)
+ if(next.join()===seated.join())return
+ seated=next;warm()
+}
+function unlock(){
  if(!enabled)return
  try{
-  ctx??=new (window.AudioContext||window.webkitAudioContext)()
-  if(ctx.state!=='running')ctx.resume().catch(()=>{})
-  if(armed)return
-  armed=true
-  for(const file of ['lia','deal','bet','gather','shuffle','flick']){
-   samples[file]=fetch('/poker/'+file+'.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null)
+  if(!ctx){
+   ctx=new (window.AudioContext||window.webkitAudioContext)()
+   for(const file of ['lia','deal','bet','gather','shuffle','flick'])load(file)
+   warm()
   }
+  if(ctx.state!=='running')ctx.resume().catch(()=>{})
  }catch{}
 }
 for(const e of ['pointerdown','keydown','touchend','click'])document.addEventListener(e,unlock,{capture:true,passive:true})
-export function configure(sound,voice){
- enabled=sound;voices=voice
- if(!enabled||!voices)for(const s of sources)if(!enabled||s.spoken){try{s.stop()}catch{}}
- if(enabled&&navigator.userActivation?.hasBeenActive)unlock()
+function stopIf(test){
+ for(const s of sources)if(test(s)){
+  sources.delete(s)
+  try{s.stop()}catch{}
+ }
 }
-export async function fx(name,delay=0,level=.5){
- const clip=cues[name],file=clip?'lia':name==='chips'?'bet':name
- if(!ctx||!enabled||document.hidden||clip&&!voices)return
- const group=step,begin=ctx.currentTime+delay
- const buf=await samples[file]
- if(!buf||!enabled||group!==step||document.hidden||(clip&&!voices)||ctx.currentTime-begin>.8)return
+function audible(kind){
+ return enabled&&!document.hidden&&(kind==='lia'?lia:kind==='player'?people:true)
+}
+export function configure(sound,dealer,players=true){
+ enabled=sound;lia=dealer;people=players
+ stopIf(s=>!audible(s.kind))
+ if(enabled&&navigator.userActivation?.hasBeenActive){unlock();warm()}
+}
+export function stopPreview(){
+ previewId++;stopIf(s=>s.kind==='preview')
+}
+export function resetAudio(){
+ step++;stopIf(s=>s.kind!=='preview')
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resetAudio();stopPreview()}})
+async function play(file,clip,kind,id,delay,level){
+ if(!ctx||!audible(kind))return false
+ const sample=kind==='preview',group=sample?previewId:step,begin=ctx.currentTime+delay
+ const buf=await load(file)
+ if(!buf||!audible(kind)||group!==(sample?previewId:step)||(!sample&&ctx.currentTime-begin>.8))return false
+ if(!sample&&clip&&[...sources].some(s=>s.kind==='preview'))return false
  const a=ctx.createBufferSource(),vol=ctx.createGain()
- a.spoken=!!clip;a.buffer=buf;vol.gain.value=level
- a.name=file;a.when=Math.max(ctx.currentTime,begin);a.clip=clip
+ a.buffer=buf;vol.gain.value=level
+ a.kind=kind;a.speaker=id;a.name=file;a.when=Math.max(ctx.currentTime,begin);a.clip=clip
  a.connect(vol);vol.connect(ctx.destination)
  sources.add(a);a.onended=()=>{sources.delete(a);a.disconnect();vol.disconnect()}
  a.start(a.when,clip?.[0]||0,clip?.[1]||buf.duration)
+ return true
 }
-// Use the actual local speech envelope. Muted, cancelled or scheduled clips
-// never animate Lia's mouth, and dealing noises have no effect on her face.
-export function speech(){
- if(!enabled||!voices||ctx?.state!=='running')return 0
+export function fx(name,delay=0,level=.5){
+ const clip=cues[name],file=clip?'lia':name==='chips'?'bet':name
+ return play(file,clip,clip?'lia':'effect','@lia',delay,level)
+}
+function say(p,name,delay=0){
+ const clip=cast[p?.avatar]?.[name]
+ if(clip)return play(playerFile(p.avatar),clip,'player',p.id,delay,.68)
+}
+export function reactVoice(p,reaction){
+ if(!p||!people||!enabled||[...sources].some(s=>s.clip))return
+ if(reaction===6||reaction===8)say(p,reaction===6?'respect':'wave')
+}
+export function previewVoice(index,name='wave'){
+ stopPreview()
+ const clip=cast[index]?.[name]
+ if(!clip||!enabled)return false
+ unlock()
+ stopIf(s=>s.clip)
+ return play(playerFile(index),clip,'preview','@preview',0,.68)
+}
+// Read the playing speech waveform only. Folds, chips or a second player
+// with the same avatar cannot move anyone else's mouth.
+export function speech(id='@lia'){
+ if(!enabled||ctx?.state!=='running')return 0
  for(const a of sources){
-  if(!a.spoken)continue
+  if(!a.clip||a.speaker!==id)continue
   const t=ctx.currentTime-a.when
   if(t<0||t>=a.clip[1])continue
   const wave=a.buffer.getChannelData(0),hz=a.buffer.sampleRate
@@ -50,24 +106,26 @@ export function speech(){
  return 0
 }
 export function stopShuffle(){
- for(const a of sources)if(a.name==='shuffle'||a.name==='gather')try{a.stop()}catch{}
+ stopIf(s=>s.name==='shuffle'||s.name==='gather')
 }
 export function announce(prev,g,id,spatial=false,online=false){
  if(!g||!prev)return
- if(g.hand!==prev.hand){step++;if(!spatial)fx('deal');if(g.legal&&(!spatial||online))fx('your',.65);return}
+ if(g.hand!==prev.hand){resetAudio();if(!spatial)fx('deal');if(g.legal&&(!spatial||online))fx('your',.65);return}
  const event=g.event
  const changed=event&&(prev.event?.at!==event.at||prev.event?.id!==event.id||prev.event?.action!==event.action)
  if(changed){
   step++
-  for(const s of sources)if(s.spoken)try{s.stop()}catch{}
-  fx(event.action,0,.68)
+  stopIf(s=>s.clip&&s.kind!=='preview')
+  say(g.players.find(p=>p.id===event.id),event.action)
   if(!['fold','check'].includes(event.action))fx('chips',.03,.35)
  }
  if(!spatial&&g.board.length>prev.board.length)fx('deal',.22,.33)
  if(g.phase==='end'&&prev.phase!=='end'){
-  if(g.players.some(p=>p.id===id&&p.win))fx('win',.99,.7)
-  else if(g.players.filter(p=>!p.folded).length>1)fx('show',.96,.6)
+  const winner=g.players.find(p=>p.id===id&&p.win)||g.players.filter(p=>p.win).sort((a,b)=>b.win-a.win)[0]
+  const showdown=g.players.filter(p=>!p.folded).length>1
+  if(showdown)fx('show',1.03,.56)
+  if(winner)say(winner,'win',showdown&&lia?2.19:1.04)
   fx('chips',1.26,.47)
- }else if(g.phase!==prev.phase)fx(g.phase,.86,.54)
- else if(g.legal&&!prev.legal)fx('your',.87,.52)
+ }else if(g.phase!==prev.phase)fx(g.phase,.98,.54)
+ else if(g.legal&&!prev.legal)fx('your',1,.52)
 }

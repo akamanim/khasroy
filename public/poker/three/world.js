@@ -143,7 +143,7 @@ export function world({gpu=false,sound}={}){
   if(!reframe){prev=g;hand=key}
   return show?award:null
  }
- function frame({time,dt,width,height,rotation,incline,zoom=1,focus,reduced=false,direct=false,talk=0}){
+ function frame({time,dt,width,height,rotation,incline,zoom=1,focus,reduced=false,direct=false,talk=0,speech}){
   const seen=users.get(focus),aspect=width/height
   const active=viewState?.game?.players[viewState.game.turn],to=users.get(active?.id)?.root.position||zero
   const action=dealer.frame({time,dt,users,reduced,talk,look:clamp(to.x*.38,-1,1)})
@@ -154,11 +154,13 @@ export function world({gpu=false,sound}={}){
   if(seen){
    const s=seen.seat
    const a=s.yaw+rotation
-   const d=2.15/zoom
-   centerY=mobile?.41:.53
-   target.set(s.x,centerY,s.z)
-   cam.position.set(s.x+sin(a)*d,centerY+.35+incline*d,s.z+cos(a)*d)
-   sceneWidth=Math.max(1.47,aspect*1.64)
+   const d=2.21/zoom
+   const at=time-(seen.peek??-10)
+   const glance=reduced?0:ease(clamp(at/.45,0,1))*ease(clamp((2.01-at)/.46,0,1))
+   centerY=(mobile?.47:.55)-.175*glance
+   target.copy(s.point(0,centerY,.2+.18*glance))
+   cam.position.set(target.x+sin(a)*d,centerY+.43+incline*d+.37*glance,target.z+cos(a)*d)
+   sceneWidth=Math.max(1.48,aspect*(1.82+.09*glance))
   }else{
    const radius=mobile?10.7:7.05
    const theta=incline*PI/180
@@ -172,9 +174,9 @@ export function world({gpu=false,sound}={}){
    const k=solo?1:cut,a=solo?rotation:-.21
    const z=dealer.root.position.z
    const d=solo?2.17/zoom:2.18
-   target.lerp(point(0,mobile?.48:.515,z+.27),k)
+   target.lerp(point(0,mobile?.50:.53,z+.27),k)
    cam.position.lerp(point(sin(a)*d,1.38+(solo?incline*d:0),z+.27+cos(a)*d),k)
-   sceneWidth+=(Math.max(1.5,aspect*1.86)-sceneWidth)*k
+   sceneWidth+=(Math.max(1.55,aspect*1.94)-sceneWidth)*k
   }
   dealer.root.visible=!seen||dealer.root.position.distanceTo(cam.position)>2.08
   cam.aspect=aspect
@@ -187,7 +189,7 @@ export function world({gpu=false,sound}={}){
    const peeking=u.peek!=null&&time>=u.peek&&time-u.peek<1.68
    const elapsed=time-(peeking?u.peek:u.since)
    const action=elapsed<0||elapsed>4||reduced?'idle':peeking?'peek':u.action
-   u.update({time:reduced?1:time,dt,focus:u.active,folded:u.p.folded,look:seen&&id===focus?0:clamp(dir*.74,-1,1),elapsed,action})
+   u.update({time:reduced?1:time,dt,voice:reduced?0:speech?.(id),focus:u.active,folded:u.p.folded,look:seen&&id===focus?0:clamp(dir*.74,-1,1),elapsed,action})
    // A close-up uses the camera on the felt: foreground seats cannot block the shot.
    u.root.visible=!(seen||solo||cut>.5)||seen===u||u.root.position.distanceTo(cam.position)>2.08
   }

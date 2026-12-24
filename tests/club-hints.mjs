@@ -40,6 +40,10 @@ for(const [hand,board,detail,core,shared=false] of [
  assert.equal(h.detail,detail,hand+' '+board)
  assert.equal(h.core.map(c=>c[0]).join(''),core)
  assert.equal(h.boardOnly,shared,hand+' '+board)
+ const layout=Array(7).fill(null)
+ if(board)layout.splice(0,board.split(' ').length,...board.split(' '))
+ layout.splice(5,2,...hand.split(' '))
+ assert.deepEqual(layout.filter((_,i)=>h.marks&(1<<i)).sort(),[...h.core].sort())
 }
 console.log('PASS Pocket pairs, all categories, ten notation, wheel, two trips, kickers and playing the board')
 
@@ -72,6 +76,9 @@ for(let i=0;i<3000;i++){
  }
  const pocket=Object.freeze(deck.slice(0,2)),board=Object.freeze(deck.slice(2,5+i%3))
  const h=hint(pocket,board)
+ const selected=board.filter((_,k)=>h.marks&(1<<k)).concat(pocket.filter((_,k)=>h.marks&(32<<k)))
+ assert.deepEqual(selected.sort(),[...h.core].sort())
+ assert.equal(selected.length,[1,2,4,3,5,5,5,4,5][h.category])
  const value=score([...pocket,...board])
  assert.equal(h.best.length,5)
  assert.equal(new Set(h.best).size,5)

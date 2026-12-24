@@ -137,16 +137,16 @@
 @media (max-height:480px) and (orientation:landscape) {
  #cinema #sweep{padding:7px 11px;bottom:4%}
 }
-.spatial.portraitRoom.liaDetail #closeTag{top:14%;font-size:12px;padding:6px 10px}
+.spatial.portraitRoom.detail #closeTag{top:14%;font-size:12px;padding:6px 10px}
 .spatial:not(.portraitRoom).dealing #cinema #sweep{left:3%;translate:0 0}
-.spatial:not(.portraitRoom).liaDetail #center{left:77%;top:84%}
-.spatial:not(.portraitRoom).liaDetail #hand{left:24%}
-.spatial:not(.portraitRoom).liaDetail .p0{left:11%}
-.spatial:not(.portraitRoom).liaDetail #combo{left:21%;top:95%}
+.spatial:not(.portraitRoom).detail #center{left:77%;top:84%}
+.spatial:not(.portraitRoom).detail #hand{left:24%}
+.spatial:not(.portraitRoom).detail .p0{left:11%}
+.spatial:not(.portraitRoom).detail #combo{left:21%;top:95%}
 .spatial.dealing.liaDetail #center{visibility:hidden}
 @media(max-height:515px) and (orientation:landscape){
- .spatial:not(.portraitRoom).liaDetail #center{left:77%;top:76%}
- .spatial:not(.portraitRoom).liaDetail #combo{top:95%;left:13%}
+ .spatial:not(.portraitRoom).detail #center{left:77%;top:76%}
+ .spatial:not(.portraitRoom).detail #combo{top:95%;left:13%}
  .spatial .p5.badge .dealer{left:auto;right:-2.13em}
  .spatial .p5.badge .last{left:50%;top:105%;translate:-50% 0}
 }

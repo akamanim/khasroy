@@ -23,7 +23,7 @@ export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤','�
 export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада','Привет','Не знаю','Сердце','Тише','Вот это да','Честь']
 export function portrait(n=0,color=0){
  const a=Number(n)&15,c=colors[color]?color:0
- return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+Math.floor(a/4)*100/3+'%;--sprites:url(/poker/'+(a<4?'guests':'players')+'.webp);--xy:'+(a%2*100)+'% '+(a%4>1?100:0)+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
+ return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+Math.floor(a/4)*100/3+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
 }
 export function chip(c='red',n=1){
  return '<span class="stack '+c+'">'+Array.from({length:n},(_,i)=>'<i style="--n:'+i+'"></i>').join('')+'</span>'
@@ -44,11 +44,18 @@ export const where=id=>shown.get(id)
 function set(id,html){
  if($(id).dataset.cache!==html){$(id).innerHTML=html;$(id).dataset.cache=html}
 }
+function markCards(id,mask,offset){
+ const cards=$(id).querySelectorAll('.card')
+ cards.forEach((el,i)=>el.classList.toggle('inCombination',!!(mask&(1<<(i+offset)))))
+}
 export function pocket(scene,hero,key){
  const hand=$('hand'),label=$('combo')
  if(scene.key!==key){scene.key=key;scene.peek=false;scene.known=false;scene.analysis=null}
  if(!hero||hero.cards.length!==2){
   hand.hidden=true;hand.replaceChildren();lastHero=''
+  scene.analysis=null
+  markCards('board',0,0)
+  label.classList.remove('made','known')
   label.textContent=scene.game?'Наблюдение':'';label.hidden=!scene.game;label.disabled=true
   return
  }
@@ -62,9 +69,11 @@ export function pocket(scene,hero,key){
   lastHero=cache
  }
  hand.classList.toggle('folded',!!hero.folded)
- const h=scene.known?hint(hero.cards,g.board):null
+ const h=hero.folded?null:hint(hero.cards,g.board)
  scene.analysis=h
- const detail=hero.folded?'Пас':h?(visible?h.detail:h.label):visible?'Ваши карты':'Смотреть карты'
+ markCards('hand',h?.marks||0,5)
+ markCards('board',h?.marks||0,0)
+ const detail=hero.folded?'Пас':visible?h.detail:h.label
  label.hidden=false;label.disabled=false
  const txt=esc(detail)+(h&&!hero.folded?icon('arrow'):'')
  if(label.dataset.text!==txt||label.textContent.trim()!==detail){

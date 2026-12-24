@@ -41,5 +41,10 @@ export function hint(pocket,board){
    if(need.size)draws.push('До стрита не хватает '+[...need].join(' или '))
   }
  }
- return {label,category,detail,core,best,draws,boardOnly:best.every(c=>board.includes(c))}
+ // The renderer gets seven flags only. Bits 0–4 are board slots and
+ // 5–6 are private slots, independent of how many board cards are out.
+ let marks=0
+ board.forEach((c,i)=>{if(core.includes(c))marks|=1<<i})
+ pocket.forEach((c,i)=>{if(core.includes(c))marks|=1<<(5+i)})
+ return {label,category,detail,core,best,draws,marks,boardOnly:best.every(c=>board.includes(c))}
 }

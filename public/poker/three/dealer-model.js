@@ -1,11 +1,11 @@
 import * as T from './three.js'
-import {studio,child,loft,seat,legs,tailoring,sleeves} from './actors.js'
+import {studio,child,loft,cloth,seat,legs,tailoring,sleeves} from './actors.js'
 import {face} from './faces.js'
 import {batch} from './batch.js'
 
 const {sin,cos,PI,abs,max,min}=Math
-const skin=0xe9ae8c,gold=0xedb657,stone=0x0a967f,ivory=0xfff6e7,shade=0xcfc8c0
-const velvet=0x192034,satin=0x2e3953,ink=0x121425,rise=.109
+const skin=0xe9ae8c,gold=0xffbf53,stone=0x0dd6ad,ivory=0xffefdb,shade=0xbd9e93
+const velvet=0x13293f,satin=0x17545e,ink=0x101329,rise=.109
 const clamp=(t,a=0,b=1)=>min(b,max(a,t))
 const mix=(a,b,f)=>a+(b-a)*f
 
@@ -13,46 +13,51 @@ function uniform(g,tools){
  const {mesh,orb,line}=tools
  const section=[
   [-.253,.229,.114,.022],[-.176,.257,.142,.018],[-.062,.229,.151,.012],
-  [.05,.202,.157,.015],[.111,.209,.163,.016],[.174,.232,.188,.024],
-  [.239,.254,.208,.029],[.292,.262,.2,.022],[.348,.267,.177,.013],
-  [.393,.279,.151,.008],[.423,.263,.129,.005],[.446,.207,.108,.003],[.462,.123,.095,.006]
+  [.05,.193,.157,.015],[.111,.199,.163,.016],[.174,.229,.188,.024],
+  [.239,.252,.208,.029],[.292,.26,.204,.022],[.348,.274,.178,.013],
+  [.393,.284,.153,.008],[.423,.269,.137,.005],[.449,.208,.118,.003],[.47,.126,.1,.006]
  ]
- mesh(g,loft(section,32),velvet)
+ mesh(g,cloth(section,32,[.54,.58,.76,.87,.97,1.16,1.2,1.1,.97,.91,.87,.83,.76]),velvet)
  const {surface,trim,panel}=tailoring(g,section,tools)
- mesh(g,loft([[.412,.105,.093,.009],[.46,.093,.099,.014],[.51,.086,.092,.022],
-   [.561,.088,.095,.036],[.626,.108,.099,.057]],18),skin)
+ mesh(g,cloth([[.412,.107,.096,.009],[.46,.1,.099,.014],[.51,.094,.098,.022],
+   [.56,.092,.099,.032],[.615,.103,.11,.041],[.68,.113,.117,.05]],20,[.79,.83,.99,.9,.61,.6]),skin)
  // Pressed placket under the V-shaped velvet waistcoat, with a standing collar.
  panel(ivory,[[.110,-.007,.007],[.174,-.048,.048],[.239,-.077,.077],
   [.292,-.09,.09],[.348,-.104,.104],[.393,-.115,.115],
-  [.423,-.121,.121],[.446,-.121,.121],[.462,-.11,.11]],.009,1,12)
- mesh(g,loft([[.406,.124,.127,.012],[.448,.122,.119,.017],[.48,.111,.115,.02],
-  [.494,.103,.113,.02]],20),ivory)
- trim(shade,[[-.013,.135],[-.013,.174],[-.013,.239],[-.013,.292],[-.013,.348],[-.013,.393]],.0025,false,.011)
+  [.423,-.121,.121],[.449,-.121,.121],[.47,-.11,.11]],.011,1,12,.36)
+ mesh(g,cloth([[.4,.129,.127,.012],[.448,.125,.123,.017],[.48,.115,.117,.02],
+  [.502,.11,.114,.021],[.511,.106,.109,.022]],22,[.82,.94,1,.95,.77]),ivory)
+ trim(shade,[[-.014,.135],[-.014,.174],[-.014,.239],[-.014,.292],[-.014,.348],[-.014,.393]],.0025,false,.017)
  for(const s of [-1,1]){
-  const lapel=[[-.019,.002,.006],[.05,.001,.042],[.111,.003,.077],[.174,.042,.109],
-   [.239,.073,.136],[.292,.088,.154],[.348,.1,.168],[.393,.11,.168],[.423,.114,.156],
-   [.446,.113,.141],[.462,.098,.115]]
-  panel(satin,lapel,.014,s)
-  trim(gold,lapel.slice(2).map(([y,x])=>[x*s,y]),.0034,true,.016)
-  trim(ink,lapel.map(([y,x,a])=>[a*s,y]),.003,false,.016)
+  const lapel=[[-.019,.002,.006],[.05,.001,.04],[.111,.003,.075],[.174,.042,.114],
+   [.239,.073,.149],[.292,.088,.166],[.348,.1,.178],[.393,.11,.181],[.423,.114,.17],
+   [.449,.113,.144],[.47,.098,.115]]
+  panel(satin,lapel,.016,s,10,1)
+  trim(gold,lapel.slice(2).map(([y,x])=>[x*s,y]),.0049,true,.02)
+  trim(ink,lapel.map(([y,x,a])=>[a*s,y]),.005,false,.018)
+  trim(0x468381,lapel.slice(3,-1).map(([y,x,a])=>[(a-.009)*s,y]),.002,false,.024)
   trim(satin,[[s*.132,-.164],[s*.118,-.062],[s*.117,.05],[s*.12,.111],
    [s*.143,.174],[s*.171,.239],[s*.192,.292],[s*.225,.348],[s*.256,.393]],.0027,false,.006)
   // Turned-back collar points and folded silk bow.
   panel(ivory,[[.334,.09,.094],[.37,.061,.109,.029],[.393,.049,.12,.036],
-   [.423,.023,.127,.038],[.446,.021,.128,.037],[.462,.028,.116,.03],[.48,.074,.1,.023]],.027,s)
+   [.423,.023,.127,.038],[.446,.021,.128,.037],[.462,.028,.116,.03],[.48,.074,.1,.023]],.027,s,9,.59)
   trim(shade,[[s*.091,.337],[s*.061,.37],[s*.049,.393,.194],[s*.026,.424,.184]],.003,false,.032)
-  const wing=mesh(g,loft([[.014,.018,.013],[.046,.035,.018],[.077,.044,.022],
-   [.087,.042,.018],[.092,.032,.013]],12),ink)
-  wing.position.set(0,.407,.188)
-  wing.rotation.z=-s*(PI/2-.062)
-  for(const f of [-1,1])line(g,satin,[[s*.019,.408,.201],[s*.041,.409+f*.007,.204],
-   [s*.072,.413+f*.022,.205],[s*.086,.412+f*.023,.201]],.003)
+  const wing=mesh(g,cloth([[.012,.018,.012],[.034,.031,.023],[.064,.047,.026],
+   [.096,.056,.027],[.109,.052,.024],[.114,.038,.018],[.117,.021,.011]],16,
+   [.61,.88,1.04,1.19,.98,.82,.58]),0x083441)
+  wing.position.set(0,.399,.214)
+  wing.rotation.z=-s*(PI/2-.083)
+  for(const f of [-1,1])line(g,satin,[[s*.024,.401,.235],[s*.048,.404+f*.009,.239],
+   [s*.084,.407+f*.024,.239],[s*.109,.407+f*.032,.228]],.0045)
+  line(g,gold,[[s*.054,.442,.218],[s*.086,.459,.217],[s*.101,.459,.215]],.0028,true)
  }
- orb(g,ink,0,.407,.2,.027,.026,.021)
- orb(g,gold,0,.407,.216,.013,.013,.008,true,12)
- orb(g,stone,0,.407,.222,.009,.009,.006)
- for(const y of [.178,.242,.303,.356]){
-  orb(g,ink,0,y,surface(0,y,.013),.0075,.0075,.005)
+ orb(g,ink,0,.4,.231,.036,.034,.025,false,14,8)
+ orb(g,gold,0,.4,.245,.025,.025,.015,true,14,8)
+ orb(g,stone,0,.4,.255,.018,.018,.012,false,14,8)
+ orb(g,0xfff9e7,-.005,.406,.266,.005,.006,.003)
+ for(const y of [.173,.24,.306,.356]){
+  orb(g,ink,0,y,surface(0,y,.02),.01,.01,.008)
+  orb(g,gold,0,y,surface(0,y,.026),.005,.005,.004,true,8,5)
  }
  for(const y of [.081,.003,-.075]){
   const z=surface(0,y,.021)
@@ -60,7 +65,7 @@ function uniform(g,tools){
   orb(g,ink,0,y,z+.006,.009,.009,.004)
  }
  // Curved gold pin. Engraving is raised geometry, also readable in the CPU renderer.
- const badge=child(g,.179,.28,surface(.179,.28,.020))
+ const badge=child(g,.177,.264,surface(.177,.264,.035))
  badge.rotation.set(.18,.61,.035,'YXZ')
  orb(badge,gold,0,0,0,.059,.023,.011,true,20,9)
  orb(badge,ink,0,0,.004,.053,.018,.008,false,20,8)
@@ -77,15 +82,16 @@ function uniform(g,tools){
 function fingers(hand,s){
  const geo=new T.BufferGeometry(),sides=10
  const rings=[0,.21,.38,.48,.57,.66,.74,.82,.89,.945,.985,1]
- const radii=[1.14,1.04,1.01,1.05,.94,.91,.95,.88,.85,.79,.52,.024]
- const index=[],rgb=[],skinTone=new T.Color(skin),polish=new T.Color(0x9e3042)
+ const radii=[1.15,1.08,1.03,1.07,.98,.95,.97,.91,.88,.82,.56,.024]
+ const index=[],rgb=[],skinTone=new T.Color(skin),polish=new T.Color(0xb63050)
  for(let digit=0;digit<5;digit++){
   for(let j=0;j<rings.length;j++)for(let i=0;i<sides;i++){
    const a=(digit*rings.length+j)*sides+i,b=a+(i===sides-1?1-sides:1)
    if(j>0)index.push(a-sides,b-sides,a,a,b-sides,b)
    const nail=i>=1&&i<=4&&j>=7&&j<=10
    const c=nail?polish:skinTone
-   rgb.push(c.r,c.g,c.b)
+   const f=nail?1:j===0?.86:j>8?.95:1
+   rgb.push(c.r*f,c.g*f,c.b*f)
   }
  }
  const p=new T.BufferAttribute(new Float32Array(rgb.length),3).setUsage(T.DynamicDrawUsage)
@@ -165,20 +171,23 @@ function dealerArm(root,s,tools){
  const upper=child(root),lower=child(root),hand=child(root)
  hand.name=s<0?'Right hand':'Left hand'
  // Tapered shirt sleeves with the fabric gathered at the elbow.
- mesh(upper,loft([[-.088,.013,.016],[-.076,.053,.049],[-.049,.085,.083],
-  [-.004,.106,.102],[.052,.11,.104],[.136,.097,.093],[.231,.087,.082],
-  [.291,.081,.079],[.322,.086,.086],[.349,.079,.079],[.38,.084,.081],
-  [.408,.073,.066],[.434,.046,.045],[.446,.01,.01]],16),ivory)
- mesh(lower,loft([[-.06,.041,.034],[-.021,.075,.074],[.017,.083,.082],
-  [.051,.087,.088],[.072,.081,.077],[.088,.085,.083],[.113,.081,.078],
+ mesh(upper,cloth([[-.117,.018,.019],[-.109,.058,.056],[-.088,.094,.091],
+  [-.051,.121,.118],[.008,.133,.126],[.048,.125,.119],[.098,.106,.1],
+  [.155,.093,.09],[.227,.085,.082],[.291,.081,.079],[.322,.088,.085],
+  [.349,.08,.08],[.38,.084,.081],[.413,.074,.072],[.442,.05,.049],[.455,.017,.017]],
+  18,[.74,.89,.99,1,.92,.86,.78,.77,.78,.7,.75,.62,.7,.67,.64,.61]),ivory)
+ mesh(lower,cloth([[-.073,.028,.029],[-.048,.065,.062],[-.021,.08,.077],[.017,.088,.087],
+  [.051,.092,.094],[.072,.086,.082],[.088,.089,.088],[.113,.083,.082],
   [.178,.075,.071],[.238,.068,.065],[.258,.071,.069],[.279,.063,.064],
-  [.293,.056,.054]],14),ivory)
- rod(lower,shade,[0,.277,0],[0,.293,0],.068,.068,false,14)
- rod(lower,ivory,[0,.283,0],[0,.35,0],.07,.059,false,14)
+  [.293,.056,.054]],16,[.66,.71,.77,.82,.91,.72,.88,.93,.9,.83,.77,.7,.67]),ivory)
+ rod(lower,shade,[0,.277,0],[0,.293,0],.071,.07,false,14)
+ rod(lower,ivory,[0,.283,0],[0,.35,0],.072,.059,false,16)
+ rod(lower,velvet,[0,.28,0],[0,.303,0],.074,.069,false,16)
+ rod(lower,gold,[0,.299,0],[0,.304,0],.07,.0696,true,16)
  rod(lower,gold,[0,.338,0],[0,.344,0],.0615,.0606,true,14)
  rod(lower,skin,[0,.333,0],[0,.393,0],.046,.032,false,12)
- orb(lower,gold,-s*.062,.313,.016,.009,.015,.015,true)
- orb(lower,stone,-s*.069,.313,.018,.006,.01,.01)
+ orb(lower,gold,-s*.064,.317,.016,.012,.018,.018,true)
+ orb(lower,stone,-s*.074,.317,.018,.008,.012,.012)
  const palm=loft([[-.027,.029,.023],[-.012,.04,.032],[.032,.055,.031],
   [.063,.057,.024],[.082,.053,.018],[.093,.037,.009]],12)
  mesh(hand,palm.rotateX(PI/2),skin)
@@ -224,8 +233,8 @@ export function dealerModel(){
  uniform(body,tools)
  const head=face(16,skin)
  body.add(head.root)
- head.root.position.set(0,.553,.054)
- head.root.scale.setScalar(.978)
+ head.root.position.set(0,.568,.054)
+ head.root.scale.setScalar(1.16)
  const rightHand=dealerArm(root,-1,tools),leftHand=dealerArm(root,1,tools)
  const rest={pose:'rest',x:-.18,y:.012,z:.65,grip:.13}
  const holding={pose:'packet',x:.12,y:.154,z:.702,yaw:-.18,grip:.82}

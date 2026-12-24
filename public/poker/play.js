@@ -1,6 +1,7 @@
+import {previewVoice,stopPreview} from './audio.js'
 import {items} from './three/boutique.js'
 import {$,icon,esc,face,colors,portrait,emoji,titles,num,stages,useStage,where} from './art.js'
-import {S,peek,syncBalance,names,toggleVoice,sign,profile,api,ensure,connect,send,practice,act,talk,toast,noise,mute,init,now,auth} from './session.js'
+import {S,peek,syncBalance,names,toggleVoice,togglePlayers,sign,profile,api,ensure,connect,send,practice,act,talk,toast,noise,mute,init,now,auth} from './session.js'
 const sheet=$('sheet'),contents=$('contents'),pop=$('pop'),chat=$('chat')
 let busy=false,page='',serial='',pickA=0,pickC=0,logKey='',dialogCode=''
 const btn=(id,text,style='secondary')=>'<button type="button" id="'+id+'" class="'+style+'">'+text+'</button>'
@@ -11,7 +12,9 @@ function showError(s){
  $('error').textContent=s;$('error').hidden=false;$('error').scrollIntoView({block:'nearest'})
 }
 function dismiss(){if(sheet.open)sheet.close();page='';pop.hidden=true}
+sheet.addEventListener('close',stopPreview)
 function open(name,title,html){
+ if(page==='editor')stopPreview()
  page=name;sheet.dataset.page=name;pop.hidden=true
  $('error').hidden=true
  $('title').textContent=title
@@ -129,10 +132,27 @@ function inputName(name=S.me.name,label='Имя игрока'){
  return '<label>'+label+'<input id="name" type="text" minlength="2" maxlength="16" autocomplete="username" required value="'+esc(name)+'" placeholder="'+label+'"></label>'
 }
 function looks(){
- return '<div class="closet"><div id="model"></div><div id="faces">'+Array.from({length:16},(_,i)=>'<button type="button" data-face="'+i+'" class="disc" aria-label="Персонаж '+names[i]+'" title="'+names[i]+'">'+portrait(i)+'</button>').join('')+'</div></div><div class="palette"><b>Стиль</b>'+colors.map((c,i)=>'<button type="button" data-color="'+i+'" aria-label="Цвет '+(i+1)+'" style="--clr:'+c+'"></button>').join('')+'</div>'
+ return '<div class="closet"><div id="lookPreview"><div id="model"></div><b id="castName"></b><button id="listen" type="button" aria-label="Послушать голос">'+icon('audio')+'Голос</button></div><div id="faces">'+Array.from({length:16},(_,i)=>'<button type="button" data-face="'+i+'" class="disc" aria-label="Персонаж '+names[i]+'" title="'+names[i]+'">'+portrait(i)+'</button>').join('')+'</div></div><div class="palette"><b>Стиль</b>'+colors.map((c,i)=>'<button type="button" data-color="'+i+'" aria-label="Цвет '+(i+1)+'" style="--clr:'+c+'"></button>').join('')+'</div>'
 }
 function bindLooks(){
+ const phrases=['wave','call','raise','win','check','respect','fold','bet','allin']
  function render(){
+  stopPreview()
+  $('castName').textContent=names[pickA]
+  const listen=$('listen')
+  let index=0,request=0
+  listen.classList.remove('playing')
+  listen.title='Послушать голос · '+names[pickA]
+  listen.onclick=async()=>{
+   if(!S.sound){showError('Включи звук за столом, чтобы послушать голос.');return}
+   const seq=++request,phrase=phrases[index++%phrases.length]
+   const started=await previewVoice(pickA,phrase)
+   if(seq!==request||!listen.isConnected||!sheet.open)return
+   if(!started)return
+   S.stage?.previewAction(phrase)
+   listen.classList.add('playing')
+   setTimeout(()=>{if(seq===request)listen.classList.remove('playing')},1100)
+  }
   if(!S.stage?.showAvatar(pickA,pickC))$('model').innerHTML=portrait(pickA,pickC)
   for(const b of $('faces').children){
     b.setAttribute('aria-pressed',String(+b.dataset.face===pickA))
@@ -367,14 +387,15 @@ async function joinForm(code,auto=false){
  }
 }
 function menu(){
- open('menu','Меню игры','<div class="venue"><b>Пентхаус</b><small>Нью-Йорк · 78 этаж</small></div>'+row('person','profile','Мой персонаж')+row('friends','people',S.room?'Мой стол':'Лобби')+row('market','bag','Магазин')+row('bank','wallet','Личный счёт')+row('speech',S.voice?'audio':'mute','Голос дилера · '+(S.voice?'вкл':'выкл'))+row('rules','chat','Как играть')+row('history','clock','Последние раздачи')+(S.room?row('exit','logout','Покинуть стол'):row('reset','redo','Новая тренировка'))+'<p class="hint">Khasroy Poker · Только игровые фишки. Вывода и обмена на деньги нет.</p>')
+ open('menu','Меню игры','<div class="venue"><b>Пентхаус</b><small>Нью-Йорк · 78 этаж</small></div>'+row('person','profile','Мой персонаж')+row('friends','people',S.room?'Мой стол':'Лобби')+row('market','bag','Магазин')+row('bank','wallet','Личный счёт')+row('performers',S.playerVoice?'audio':'mute','Голоса игроков · '+(S.playerVoice?'вкл':'выкл'))+row('speech',S.voice?'audio':'mute','Голос дилера · '+(S.voice?'вкл':'выкл'))+row('rules','chat','Как играть')+row('history','clock','Последние раздачи')+(S.room?row('exit','logout','Покинуть стол'):row('reset','redo','Новая тренировка'))+'<p class="hint">Khasroy Poker · Только игровые фишки. Вывода и обмена на деньги нет.</p>')
+ on('performers',()=>{togglePlayers();menu()})
  on('person',editor);on('friends',rooms);on('exit',leave)
  on('rules',rules);on('market',shop);on('bank',wallet);on('speech',()=>{toggleVoice();menu()})
  on('reset',()=>{dismiss();practice(false);if(!S.stage)noise('deal')})
  on('history',()=>open('history','Последние раздачи',S.history.length?S.history.map(h=>'<p class="log"><b>№ '+h.hand+'</b> '+esc(h.result)+'</p>').join(''):'<p class="hint">Итог появится, когда завершится первая раздача.</p>'))
 }
 function rules(){
- open('rules','Техасский холдем','<div class="guide"><p>Соберите лучшую комбинацию из пяти карт или заставьте соперников сбросить карты. У вас две личные карты, на столе появятся пять общих.</p><p><b>Пас</b> — сбросить карты. <b>Чек</b> — передать ход без ставки. <b>Колл</b> — уравнять ставку. <b>Повысить</b> — выбрать новую общую сумму за круг.</p><p>Нажми на глаз, чтобы увидеть свои карты на несколько секунд. Соперникам виден только жест, карты остаются закрытыми даже после раздачи. Нажми на название комбинации для разбора. Малый и большой блайнды вносятся до раздачи. После первого круга открываются три карты флопа, затем по одной на тёрне и ривере. Карты раздаёт Лия. Фишка D отмечает позицию игрока, от которой отсчитываются блайнды. Нажми на Лию, чтобы увидеть тасовку крупным планом.</p><p><b>От сильной к слабой</b></p><ol><li>Роял-флеш</li><li>Стрит-флеш</li><li>Каре</li><li>Фулл-хаус</li><li>Флеш</li><li>Стрит</li><li>Тройка</li><li>Две пары</li><li>Пара</li><li>Старшая карта</li></ol><p>Первая тренировка начинается с флопа. В меню можно начать с раздачи карт. В тренировке отсчёт первого хода начинается, когда ты посмотришь карты. Онлайн время выбирает ведущий. По истечении времени автоматически выполняется чек или пас. Для входа за новый стол нужно 100 больших блайндов. Остаток вернётся на личный счёт при выходе.</p></div>')
+ open('rules','Техасский холдем','<div class="guide"><p>Соберите лучшую комбинацию из пяти карт или заставьте соперников сбросить карты. У вас две личные карты, на столе появятся пять общих.</p><p><b>Пас</b> — сбросить карты. <b>Чек</b> — передать ход без ставки. <b>Колл</b> — уравнять ставку. <b>Повысить</b> — выбрать новую общую сумму за круг.</p><p>Нажми на глаз, чтобы увидеть свои карты на несколько секунд. Соперникам виден только жест, карты остаются закрытыми даже после раздачи. Золотая рамка отмечает карты твоей комбинации. При старшей карте выделяется одна карта. Эту подсказку видишь только ты. Нажми на название комбинации для разбора. Малый и большой блайнды вносятся до раздачи. После первого круга открываются три карты флопа, затем по одной на тёрне и ривере. Карты раздаёт Лия. Фишка D отмечает позицию игрока, от которой отсчитываются блайнды. Нажми на Лию, чтобы увидеть тасовку крупным планом.</p><p><b>От сильной к слабой</b></p><ol><li>Роял-флеш</li><li>Стрит-флеш</li><li>Каре</li><li>Фулл-хаус</li><li>Флеш</li><li>Стрит</li><li>Тройка</li><li>Две пары</li><li>Пара</li><li>Старшая карта</li></ol><p>Первая тренировка начинается с флопа. В меню можно начать с раздачи карт. В тренировке отсчёт первого хода начинается, когда ты посмотришь карты. Онлайн время выбирает ведущий. По истечении времени автоматически выполняется чек или пас. Для входа за новый стол нужно 100 больших блайндов. Остаток вернётся на личный счёт при выходе.</p></div>')
 }
 on('options',menu);on('network',rooms);on('mode',()=>S.room?rooms():rules())
 S.update=joinForm

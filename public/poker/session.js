@@ -1,5 +1,5 @@
 import {createGame,move,nextHand,tick,view} from './training.js'
-import {announce,fx,configure} from './audio.js'
+import {announce,fx,configure,reactVoice,seatVoices,resetAudio} from './audio.js'
 import {paint,bubble,pocket,num,$} from './art.js'
 const url='https://kebzlrmzbygxwfubnykq.supabase.co/functions/v1/skyline-poker'
 const get=(k,where=localStorage)=>{try{return JSON.parse(where.getItem('sky.'+k))}catch{return null}}
@@ -7,7 +7,7 @@ const save=(k,v,where=localStorage)=>{try{if(v==null)where.removeItem('sky.'+k);
 let identifying=null,nearDatabase=true
 let token=get('token',sessionStorage)||get('login')||''
 const guest=()=>({id:'self',balance:50000,item:0,owned:[],name:'Гость'+(1000+Math.floor(Math.random()*9000)),avatar:0,color:0,registered:false,...get('look')})
-export const S={practiceId:0,voice:get('voice')!==false,me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
+export const S={practiceId:0,playerVoice:(get('playerVoice')??get('voice'))!==false,voice:get('voice')!==false,me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
 let local,off=false,timer,polling=false,lastSeen='',toasting
 export function toast(msg){
  $('notice').textContent=msg
@@ -15,10 +15,15 @@ export function toast(msg){
  clearTimeout(toasting)
  toasting=setTimeout(()=>$('notice').hidden=true,3400)
 }
-configure(S.sound,S.voice)
+configure(S.sound,S.voice,S.playerVoice)
 export const noise=kind=>fx(kind==='bet'?'chips':kind)
-export function mute(){save('sound',S.sound=!S.sound);configure(S.sound,S.voice);if(S.sound)noise('bet')}
-export function toggleVoice(){save('voice',S.voice=!S.voice);configure(S.sound,S.voice);if(S.voice)fx('check')}
+export function mute(){save('sound',S.sound=!S.sound);configure(S.sound,S.voice,S.playerVoice);if(S.sound)noise('bet')}
+export function toggleVoice(){save('voice',S.voice=!S.voice);configure(S.sound,S.voice,S.playerVoice);if(S.voice)fx('check')}
+export function togglePlayers(){
+ save('playerVoice',S.playerVoice=!S.playerVoice)
+ configure(S.sound,S.voice,S.playerVoice)
+ if(S.playerVoice)reactVoice(S.me,8)
+}
 export const now=()=>Date.now()+S.offset
 export const auth=()=>Boolean(token||identifying)
 export async function api(op,data={}){
@@ -40,6 +45,7 @@ function notify(){
   for(const msg of S.chat.slice(i<0?-6:i+1)){
    if(now()-msg.at<7200)bubble(msg)
   }
+  if(now()-last.at<2400)reactVoice((S.game?.players||S.room?.members||[]).find(p=>p.id===last.sender),last.reaction)
   if(last.sender!==S.me.id&&!$('chat').open)$('unread').hidden=false
   lastSeen=last.id
  }
@@ -50,6 +56,7 @@ function draw(transition=true){
  if(g?.phase==='end'&&S.history[0]?.hand!==g.hand){
   S.history.unshift({hand:g.hand,result:g.result});S.history=S.history.slice(0,10)
  }
+ seatVoices(g?.players||S.room?.members)
  paint(S)
  if(transition)notify()
  else S.change()
@@ -93,6 +100,7 @@ function startAI(flop){
  draw(false)
 }
 function reset(){
+ resetAudio()
  S.history=[];lastSeen='';S.chat=[]
  $('unread').hidden=true;$('clouds').replaceChildren()
 }

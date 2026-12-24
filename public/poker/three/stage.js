@@ -89,7 +89,7 @@ export async function stage({where,toast}){
    lastHand=key;clearTimeout(timer)
   }
   const now=seconds()
-  const award=w.sync({game:g,players,key,me:scene.me.id,room:scene.room?.code,online:!!scene.room,now:Date.now()+scene.offset},now)
+  const award=w.sync({game:g,players,key,me:scene.me.id,marks:scene.analysis?.marks||0,room:scene.room?.code,online:!!scene.room,now:Date.now()+scene.offset},now)
   if(motion.matches)w.dealer.skip()
   actors=players
   if(focus&&focus!=='@lia'&&!w.users.has(focus))reset()
@@ -149,7 +149,7 @@ export async function stage({where,toast}){
    if(!name)continue
    const p=u.p
    const own=p.pos===0
-   const pt=project(u.seat.point(0,1.15,.05))
+   const pt=project(u.seat.point(0,1.245,.05))
    const box=document.querySelector('#clouds .p'+p.pos)
    if(box){
     clock(box,!cut||id===focus)
@@ -208,7 +208,7 @@ export async function stage({where,toast}){
     const id=focus
     const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):zoom
     const began=!state.room&&w.dealer.opening
-    w.frame({time:t,dt,width,height,talk:speech(),rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches,direct:!manual&&$('cinematic').checked})
+    w.frame({time:t,dt,width,height,talk:speech(),speech,rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches,direct:!manual&&$('cinematic').checked})
     if(began&&!w.dealer.opening&&state.game?.legal&&!$('sheet').open)fx('your',.12,.53)
     paint.render(w.scene,w.cam)
     updateLabels(t)
@@ -268,7 +268,7 @@ export async function stage({where,toast}){
     const x=e.clientX-bounds.left,y=e.clientY-bounds.top
     let closest=null,best=Infinity
     for(const [id,u] of w.users){
-     const a=project(u.seat.point(0,.76,.08)),b=project(u.seat.point(.49,.25,.15))
+     const a=project(u.seat.point(0,.84,.08)),b=project(u.seat.point(.49,.25,.15))
      const dist=Math.hypot(a.x-x,a.y-y)
      if(dist<best&&dist<Math.max(41,Math.hypot(b.x-a.x,b.y-a.y))){closest=id;best=dist}
     }
@@ -311,7 +311,7 @@ export async function stage({where,toast}){
   const a=picking, age=t-a.since
   const angle=a.yaw+(motion.matches?0:.15*Math.sin(age*.72))
   a.figure.root.rotation.y=angle
-  a.figure.update({time:motion.matches?1:t,dt,look:-angle,focus:false,action:motion.matches?'idle':a.action,elapsed:age})
+  a.figure.update({time:motion.matches?1:t,dt,voice:motion.matches?0:speech('@preview'),look:-angle,focus:false,action:motion.matches?'idle':a.action,elapsed:age})
   preview.render(a.scene,a.cam)
  }
  function showAvatar(index,color){
@@ -323,7 +323,7 @@ export async function stage({where,toast}){
   }
   if(picking)disposeFigure(picking.figure.root)
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,4/3,.01,10)
-  cam.position.set(0,.84,1.99);cam.lookAt(0,.625,0);lighting(scene)
+  cam.position.set(0,.90,2.15);cam.lookAt(0,.66,0);lighting(scene)
   const figure=actor(index,color)
   scene.add(figure.root)
   const anim=document.createElement('button')
@@ -339,6 +339,11 @@ export async function stage({where,toast}){
   return true
  }
  const ui={sync,showAvatar,select,start,reaction,peek:id=>w.motion(id,'peek',seconds()),
+  previewAction(action){
+   if(!picking)return
+   picking.since=seconds()
+   picking.action=action
+  },
   get dealing(){return w.dealer.opening},
   finishDeal:()=>{if(w.dealer.opening){w.dealer.skip();stopShuffle()}}}
  return ui

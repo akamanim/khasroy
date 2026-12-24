@@ -2,6 +2,7 @@ import * as T from './three.js'
 import {dealerModel} from './dealer-model.js'
 import {dealerDeck,release,muck} from './deck.js'
 import {card} from './props.js'
+import {detail} from './card-detail.js'
 import {clamp,point,contact} from './loft.js'
 
 const {PI,sin}=Math
@@ -24,7 +25,9 @@ function piece(parent,pos,index,code){
  parent.add(mesh)
  const shadow=contact(parent,0,.003,0,.29,.38,.34)
  const target=point(0,0,0)
- function draw(p,yaw,width,flip=0,tilt=0,stretch=1){
+ const decorate=detail(mesh,back,!!code)
+ function draw(p,yaw,width,flip=0,tilt=0,stretch=1,rise=0,lit=false){
+  decorate(rise,lit)
   mesh.visible=true
   mesh.position.copy(p)
   mesh.rotation.set(tilt,yaw,flip,'YXZ')
@@ -65,7 +68,7 @@ export function dealerTable(scene,sound=()=>{}){
   }else{
    const s=chairs[c.pos]
    c.target.copy(s.point((i?1:-1)*.059,.006+i*.004,.842))
-   c.yaw=s.yaw+(i?-.12:.14)+(c.pos===0?PI:0)
+   c.yaw=s.yaw+(i?-.12:.14)
    c.width=width;c.stretch=1
   }
   c.look=clamp(c.target.x*.76,-1,1)
@@ -93,7 +96,7 @@ export function dealerTable(scene,sound=()=>{}){
    if(c.fold)c.fold.time=-Infinity
   }
  }
- function sync({key,game:g,players,online=false,room},time){
+ function sync({key,game:g,players,online=false,room,me,marks=0},time){
   if(!g){
    discardOld();for(const c of live)c.drop()
    live=[];round=null;return
@@ -131,6 +134,11 @@ export function dealerTable(scene,sound=()=>{}){
     add(null,i,g.board[i],at+interval*(i-round.board),interval,i===round.board,i===g.board.length-1)
    }
    round.board=g.board.length
+  }
+  for(const c of live){
+   // Only the viewer gets their pattern. Never infer ownership from seat 0
+   // (the first chair may be occupied by a stranger when spectating).
+   c.lit=!!(marks&(1<<(c.board?c.index:5+c.index)))&&(c.board||!!me&&me===c.id)
   }
   if(ongoing||fresh&&g.phase==='end')skip()
  }
@@ -201,9 +209,11 @@ export function dealerTable(scene,sound=()=>{}){
    if(time<c.land){fly(c,time);continue}
    if(c.fold&&time>=c.fold.time){foldPose(c,time);continue}
    const peek=time-(users.get(c.id)?.peek??-20)
-   const rise=c.board||reduced?0:smooth((peek-.29)/.29)*smooth((1.92-peek)/.38)
-   temp.copy(c.target);temp.y+=rise*.044
-   c.draw(temp,c.yaw,c.width,c.board?PI:0,.34*rise,c.stretch)
+   const rise=c.board||reduced||c.fold?0:smooth((peek-.32)/.30)*smooth((1.58-peek)/.36)
+   const lit=c.lit&&!c.fold&&time>=round.until
+   temp.copy(c.target)
+   if(lit&&c.board)temp.y+=.017*(reduced?1:smooth((time-round.until)/.2))
+   c.draw(temp,c.yaw,c.width,c.board?PI:0,0,c.stretch,rise,lit)
   }
   if(round&&time>=round.until)round.opening=false
   const t=reduced?1:time

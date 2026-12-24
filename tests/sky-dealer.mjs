@@ -84,7 +84,9 @@ const change=(hand,phase,board)=>{
 }
 users.set('p0',{peek:clock})
 run(clock+.71)
-assert(pocketCheck(12).filter(m=>m.position.y>.03).length===2)
+// Only the near edge should rise. Lifting the whole mesh or turning the
+// local player's cards by PI once more would lift the wrong side.
+assert.equal(pocketCheck(12).filter(m=>new T.Box3().setFromObject(m).max.y>.06).length,2)
 const community=['Ac','Ts','8h','Jc','3d']
 for(const [step,n] of [['flop',3],['turn',4],['river',5],['end',5]]){
  change(6,step,community.slice(0,n))
@@ -134,4 +136,52 @@ assert(!dealer.opening)
 dealer.sync({game:null},clock)
 assert.equal(find('Pocket back',false).length,0)
 assert.equal(find('Community',false).length,0)
+for(const narrow of [false,true]){
+ const chairs=seats(narrow)
+ dealer.layout(chairs,narrow)
+ for(const {pos,id} of six){
+  users.clear()
+  const t=clock+.1
+  users.set(id,{peek:t})
+  const input={key:'check-'+narrow+pos,room:'A',online:true,players:six,me:id,marks:(1<<5)|2,
+   game:{hand:pos+12,phase:'flop',board:community.slice(0,3),dealer:0}}
+  dealer.sync(input,t)
+  frame(t+.78)
+  const backs=find('Pocket back')
+  assert.equal(backs.length,12)
+  const rims=find('Local combination')
+  assert.equal(rims.length,2)
+  assert.equal(rims.filter(m=>m.parent.name==='Community').length,1)
+  const here=chairs[pos],seat=new T.Vector3(here.x,0,here.z)
+  let elevated=0
+  for(const group of backs){
+   const back=group.children[0]
+   assert.equal(back.name,'Card back')
+   assert(!group.children.some(child=>child.name.startsWith('Card ' )&&child.name!=='Card back'))
+   if(group.position.distanceTo(seat)>1.04){
+    assert.equal(group.children.length,1)
+    assert(new T.Box3().setFromObject(group).max.y<.02)
+    continue
+   }
+   elevated++
+   const near=new T.Vector3(),far=new T.Vector3()
+   const p=back.geometry.attributes.position
+   for(let i=0;i<p.count;i++){
+    const point=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(back.matrixWorld)
+    if(!i||point.y>near.y)near.copy(point)
+    if(!i||point.y<far.y)far.copy(point)
+   }
+   assert(near.y>.08&&far.y<.016)
+   assert(near.distanceTo(seat)<far.distanceTo(seat),'wrong direction at seat '+pos)
+  }
+  assert.equal(elevated,2)
+  const marked=rims.find(m=>m.parent.name==='Pocket back').parent
+  assert(marked.position.distanceTo(seat)<1)
+  dealer.sync({...input,marks:0},t+2)
+  frame(t+2.1)
+  assert.equal(find('Local combination').length,0)
+  for(const group of backs)assert(new T.Box3().setFromObject(group.children[0]).max.y<.02)
+ }
+}
+console.log('PASS Near-edge curl and private gold outlines at all six seats on both screen layouts')
 console.log('PASS Lia: 2–6 seats, button order, pitch origin, hands, sound cues, folds, street changes, collection, resize, skip, privacy, room updates and reconnect')
