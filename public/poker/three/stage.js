@@ -36,6 +36,7 @@ export async function stage({where,toast}){
   shadow.camera.updateProjectionMatrix();shadow.bias=-.0008;shadow.normalBias=.014
  }
  let size='',width,height,mobile=false,rot=0,pitch=28,zoom=1,manual=false,focus='',until=0,timer,shotAt=0
+ let orbit=0,orbitZoom=1,orbitPitch=28,spin=0
  let state,prev=0,raf=0,lastCamera='',actors=[],thumbnail,preview,picking,slow=0,ratio=1
  let lastHand='',locked=false,spotlight='',skipEnding=false
  const automatic=()=>!motion.matches&&$('cinematic').checked
@@ -60,7 +61,7 @@ export async function stage({where,toast}){
   clearTimeout(timer)
   if(fade&&(focus||manual))flash()
   focus='';until=0;manual=false
-  rot=0;pitch=mobile?46:28;zoom=1
+  orbit=rot=spin=0;orbitPitch=pitch=mobile?46:28;orbitZoom=zoom=1
   panel.hidden=true
  }
  function single(id,automatic=false){
@@ -70,7 +71,7 @@ export async function stage({where,toast}){
   flash()
   focus=id;shotAt=seconds()
   until=automatic?shotAt+2.32:0
-  zoom=1;rot=.11;pitch=0;manual=!automatic
+  zoom=1;rot=.11;pitch=0;manual=!automatic;spin=0
  }
  function pan(dir){
   const ids=[...w.users.keys(),'@lia']
@@ -150,7 +151,7 @@ export async function stage({where,toast}){
    const caption=focus==='@lia'?'Лия · Дилер':(spotlight?'♛  ':'')+detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
    if($('closeTag').textContent!==caption)$('closeTag').textContent=caption
   }
-  const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:rot
+  const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:orbit
   const panorama=(50+Math.sin(angle)*43).toFixed(1)+'%'
   if(lastCamera!==panorama){
    document.body.style.setProperty('--pan',panorama)
@@ -208,6 +209,10 @@ export async function stage({where,toast}){
   if(locked)return
   const t=ms*.001
   try{
+   if(state?.home&&(!picking?.target.isConnected||!$('sheet').open)){
+    if(picking){disposeFigure(picking.figure.root);picking=null}
+    raf=requestAnimationFrame(step);return
+   }
    if(document.hidden||!state||t-prev<(gpu?.016:.033)){raf=requestAnimationFrame(step);return}
    if(until&&t>=until)reset()
    if($('sheet').open&&!picking&&prev&&t-prev<.2){raf=requestAnimationFrame(step);return}
@@ -228,12 +233,20 @@ export async function stage({where,toast}){
      pitch=mobile?46:28;rot=0
     }
     const id=focus
-    const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):zoom
+    if(manual&&!id&&!fingers.size&&!motion.matches){
+     rot+=spin*dt;spin*=Math.exp(-6.2*dt)
+     if(Math.abs(spin)<.003)spin=0
+    }
+    const ease=manual&&!id&&!motion.matches?1-Math.exp(-(fingers.size?32:10)*dt):1
+    orbit+=(rot-orbit)*ease;orbitZoom+=(zoom-orbitZoom)*ease
+    const rear=manual&&!id?(1-Math.cos(orbit))*.5:0
+    orbitPitch+=((id?pitch:Math.max(mobile?20:14,pitch-rear*(mobile?22:11)))-orbitPitch)*ease
+    const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):orbitZoom
     const began=!state.room&&w.dealer.opening
     const board=direct&&!id&&state.game?.showdown?(shot?.board??1):0
     const lift=board*board*(3-2*board)
-    const tilt=star?.03:pitch+(mobile?11:21)*lift
-    const yaw=star?-.25+.38*shot.pct:rot
+    const tilt=star?.03:orbitPitch+(mobile?11:21)*lift
+    const yaw=star?-.25+.38*shot.pct:orbit
     if(star){rot=yaw;pitch=tilt}
     w.frame({time:t,dt,width,height,talk:speech(),speech,rotation:yaw,incline:tilt,zoom:activeZoom,focus:id,reduced:motion.matches,direct,portrait:star?shot.pct:null})
     if(began&&!w.dealer.opening&&state.game?.legal&&!$('sheet').open)fx('your',.12,.53)
@@ -262,10 +275,11 @@ export async function stage({where,toast}){
  }
  canvas.onpointerdown=e=>{
   if(!panel.hidden){panel.hidden=true;return}
+  spin=0
   canvas.setPointerCapture(e.pointerId)
   fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
   if(fingers.size===2){apart=span();gesture=null;return}
-  gesture={x:e.clientX,y:e.clientY,rot,pitch}
+  gesture={x:e.clientX,y:e.clientY,rot,pitch,at:e.timeStamp}
  }
  canvas.onpointermove=e=>{
   if(!fingers.has(e.pointerId))return
@@ -282,13 +296,18 @@ export async function stage({where,toast}){
    rot=clamp(gesture.rot-dx/width*3,-1.12,1.12)
    pitch=clamp(gesture.pitch+dy/height*.75,-.14,.41)
   }else{
-   rot=gesture.rot-dx/Math.min(width,height)*3.7
+   const target=gesture.rot-dx/Math.min(width,height)*3.7
+   const elapsed=Math.max(8,e.timeStamp-gesture.at)
+   spin=.35*spin+.65*clamp((target-rot)*1000/elapsed,-3.4,3.4)
+   gesture.at=e.timeStamp
+   rot=target
    pitch=clamp(gesture.pitch+dy/height*63,18,72)
   }
  }
- canvas.onpointercancel=e=>{fingers.delete(e.pointerId);gesture=null}
+ canvas.onpointercancel=e=>{fingers.delete(e.pointerId);gesture=null;spin=0}
  canvas.onpointerup=e=>{
   fingers.delete(e.pointerId)
+  if(!gesture||e.timeStamp-gesture.at>65)spin=0
   if(gesture&&!gesture.drag){
    if(focus)reset()
    else {
@@ -314,6 +333,11 @@ export async function stage({where,toast}){
  $('cameraBtn').onclick=()=>{panel.hidden=!panel.hidden}
  $('fromSeat').onclick=()=>reset()
  $('fromTop').onclick=()=>{reset();clearFocusTimer();pitch=mobile?65:60;zoom=1.05}
+ $('loungeView').onclick=()=>{
+  const start=focus?0:orbit
+  reset(false);clearFocusTimer()
+  orbit=start;rot=start+Math.atan2(Math.sin(Math.PI-start),Math.cos(Math.PI-start));zoom=.84
+ }
  $('dealerShot').onclick=()=>single('@lia')
  $('sweep').onclick=()=>ui.finishDeal()
  $('myShot').onclick=()=>single(w.users.has(state.me.id)?state.me.id:actors[0].id)
@@ -323,7 +347,7 @@ export async function stage({where,toast}){
  $('nextSeat').onclick=()=>pan(1);$('prevSeat').onclick=()=>pan(-1)
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#cinema,#world'))panel.hidden=true})
  document.addEventListener('keydown',e=>{
-  if($('sheet').open||$('chat').open)return
+  if(state?.home||$('sheet').open||$('chat').open)return
   if(e.key==='Escape')reset()
   if(focus&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))pan(e.key==='ArrowLeft'?-1:1)
  })
@@ -342,7 +366,7 @@ export async function stage({where,toast}){
   a.figure.update({time:motion.matches?1:t,dt,voice:motion.matches?0:speech('@preview'),look:-angle,focus:false,action:motion.matches?'idle':a.action,elapsed:age})
   preview.render(a.scene,a.cam)
  }
- function showAvatar(index,color){
+ function showAvatar(index,color,skin=0){
   const target=$('model')
   if(!target||locked)return false
   if(!thumbnail){
@@ -352,7 +376,7 @@ export async function stage({where,toast}){
   if(picking)disposeFigure(picking.figure.root)
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,4/3,.01,10)
   cam.position.set(0,.90,2.15);cam.lookAt(0,.66,0);lighting(scene)
-  const figure=actor(index,color)
+  const figure=actor(index,color,skin)
   scene.add(figure.root)
   const anim=document.createElement('button')
   anim.type='button';anim.textContent='Показать эмоцию'

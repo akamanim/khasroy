@@ -1,5 +1,5 @@
-import {previewVoice,stopPreview} from './audio.js'
-import {items} from './three/boutique.js'
+import {previewVoice,stopPreview,resetAudio} from './audio.js'
+import {items,styles,packages,bonusState} from './catalog.js'
 import {$,icon,esc,face,colors,portrait,emoji,titles,num,stages,useStage,where} from './art.js'
 import {S,peek,syncBalance,names,toggleVoice,togglePlayers,sign,profile,api,ensure,connect,send,practice,act,talk,toast,noise,mute,init,now,auth} from './session.js'
 const sheet=$('sheet'),contents=$('contents'),pop=$('pop'),chat=$('chat')
@@ -136,6 +136,7 @@ $('chatform').onsubmit=e=>{
 function soundIcon(){
  const b=$('sound');b.innerHTML=icon(S.sound?'audio':'mute');b.title=S.sound?'Выключить звук':'Включить звук'
  b.setAttribute('aria-label',b.title)
+ $('doorSound').innerHTML=b.innerHTML;$('doorSound').setAttribute('aria-label',b.title)
 }
 on('sound',()=>{mute();soundIcon()})
 soundIcon()
@@ -149,6 +150,8 @@ function looks(){
  return '<div class="closet"><div id="lookPreview"><div id="model"></div><b id="castName"></b><button id="listen" type="button" aria-label="Послушать голос">'+icon('audio')+'Голос</button></div><div id="faces">'+Array.from({length:16},(_,i)=>'<button type="button" data-face="'+i+'" class="disc" aria-label="Персонаж '+names[i]+'" title="'+names[i]+'">'+portrait(i)+'</button>').join('')+'</div></div><div class="palette"><b>Стиль</b>'+colors.map((c,i)=>'<button type="button" data-color="'+i+'" aria-label="Цвет '+(i+1)+'" style="--clr:'+c+'"></button>').join('')+'</div>'
 }
 function bindLooks(){
+ previewSkin=S.me.skin||0
+ prepare()
  const phrases=['wave','call','raise','win','check','respect','fold','bet','allin']
  function render(){
   stopPreview()
@@ -158,7 +161,7 @@ function bindLooks(){
   listen.classList.remove('playing')
   listen.title='Послушать голос · '+names[pickA]
   listen.onclick=async()=>{
-   if(!S.sound){showError('Включи звук за столом, чтобы послушать голос.');return}
+   if(!S.sound){showError('Включи звук, чтобы послушать голос.');return}
    const seq=++request,phrase=phrases[index++%phrases.length]
    const started=await previewVoice(pickA,phrase)
    if(seq!==request||!listen.isConnected||!sheet.open)return
@@ -167,7 +170,7 @@ function bindLooks(){
    listen.classList.add('playing')
    setTimeout(()=>{if(seq===request)listen.classList.remove('playing')},1100)
   }
-  if(!S.stage?.showAvatar(pickA,pickC))$('model').innerHTML=portrait(pickA,pickC)
+  if(!S.stage?.showAvatar(pickA,pickC,previewSkin))$('model').innerHTML=portrait(pickA,pickC)
   for(const b of $('faces').children){
     b.setAttribute('aria-pressed',String(+b.dataset.face===pickA))
     b.onclick=()=>{pickA=+b.dataset.face;render()}
@@ -244,8 +247,8 @@ function rooms(){
  on('leave',leave)
 }
 function leave(){
- open('leave','Покинуть стол?','<p class="hint">Вы вернётесь к тренировке. Свободные фишки вернутся на счёт. Текущая рука уйдёт в пас, а при олл-ине дождётся результата.</p><div class="actions">'+btn('no','Остаться')+btn('yes','Выйти','gold')+'</div>')
- on('no',dismiss);on('yes',()=>run(async()=>{await send('leave');dismiss()}))
+ open('leave','Покинуть стол?','<p class="hint">Вы вернётесь в главное меню. Свободные фишки вернутся на счёт. Текущая рука уйдёт в пас, а при олл-ине дождётся результата.</p><div class="actions">'+btn('no','Остаться')+btn('yes','Выйти','gold')+'</div>')
+ on('no',dismiss);on('yes',()=>run(async()=>{await send('leave');goHome()}))
 }
 const chips=value=>'<span class="value"><span class="token"></span>'+num(value)+'</span>'
 const mini=i=>'<span class="displayItem" style="background-position:'+i.position+'"></span>'
@@ -276,33 +279,95 @@ function renderHand(h,row){
 }
 function rebuy(){
  const buyin=S.room.buyin
- open('rebuy','Вернуться в игру','<p class="hint">На столе закончились фишки. Можно снова взять со своего счёта '+num(buyin)+' или выйти в тренировку.</p><div class="actions">'+btn('exit','Покинуть стол')+btn('moreChips','Взять '+num(buyin),'gold')+'</div>')
+ open('rebuy','Вернуться в игру','<p class="hint">На столе закончились фишки. Можно снова взять со своего счёта '+num(buyin)+' или выйти в главное меню.</p><div class="actions">'+btn('exit','Покинуть стол')+btn('moreChips','Взять '+num(buyin),'gold')+'</div>')
  on('exit',leave);on('moreChips',()=>run(async()=>{await send('rebuy');dismiss()}))
 }
 function wallet(){
  const own=S.room?.members.find(p=>p.id===S.me.id)
  const stack=S.game?.players.find(p=>p.id===S.me.id)?.stack??own?.stack
  const reg=S.me.registered
- open('wallet','Личный счёт','<div class="pass"><small>'+esc(S.me.name)+' · '+(reg?'Khasroy Poker':'Гостевой профиль')+'</small><strong>'+chips(S.me.balance)+'</strong><small>Свободные фишки</small></div>'+
+ open('wallet','Личный счёт','<div class="pass"><small>'+esc(S.me.name)+' · '+(reg?'Khasroy Poker':'Гостевой профиль')+'</small><strong id="freeChips">'+chips(S.me.balance)+'</strong><small>Свободные фишки</small></div>'+
  (own?'<div class="listhead"><b>За этим столом</b>'+chips(stack)+'</div>':'')+
+ '<div class="refill"><div class="bankLine"><b>Ежечасный бонус</b><strong>'+chips(5000)+'</strong></div><p class="hint">Если у тебя меньше 1 000 фишек, можно бесплатно получить 5 000 раз в час. Учитываем и фишки за онлайн-столами.</p><button class="gold" id="claim" disabled>Проверяем баланс…</button><small id="bonusDetails" role="status"></small></div>'+
+ '<div class="bankLine"><b>Пакеты фишек</b><small>Скоро</small></div><div class="bundles">'+packages.map((n,i)=>'<div style="--chip:'+['#2a9e85','#3d78ca','#9c59c1','#dc9648'][i]+'"><i></i>'+chips(n)+'</div>').join('')+'</div><p class="hint">Оплата пока недоступна. Обмена фишек на деньги и вывода нет.</p>'+
  '<p class="hint">Стартовый счёт — 50 000 игровых фишек. В тренировке баланс не меняется. При выходе из онлайн-стола остаток возвращается на счёт.</p>'+
  (!reg?'<p class="hint">Сохрани свои фишки и покупки. Нужны только логин и пароль.</p>'+btn('register','Регистрация','gold')+(S.room?'':btn('login','Войти')):'')+
  row('owned','bag','Мои аксессуары · '+S.me.owned.length)+row('tables','people',own?'Мой стол':'Лобби'))
  on('register',()=>accountAccess(true,wallet));on('login',()=>accountAccess(false,wallet))
  on('owned',()=>shop('Мои'));on('tables',rooms)
+ const claim=$('claim'),note=$('bonusDetails')
+ let timer
+ async function refresh(take=false){
+  clearInterval(timer)
+  claim.disabled=true
+  try{
+   await ensure()
+   if(!claim.isConnected||!sheet.open)return
+   const data=await api(take?'claim':'bonus')
+   if(!data.me||data.me.id!==S.me.id)return
+   S.me.bonusAt=data.me.bonusAt
+   syncBalance(data.me)
+   if(!claim.isConnected||!sheet.open)return
+   const start=performance.now()
+   $('freeChips').innerHTML=chips(S.me.balance)
+   const count=()=>{
+    if(!claim.isConnected||!sheet.open){clearInterval(timer);return}
+    const b=bonusState(data,data.now+performance.now()-start)
+    claim.disabled=!b.ready
+    claim.textContent=b.timer?'Следующий бонус через '+b.timer:b.ready?'Получить 5 000 бесплатно':'Нужен баланс ниже 1 000'
+    note.textContent=(data.granted?'Зачислено 5 000. ':'')+(data.reserved?'За онлайн-столами '+num(data.reserved)+' фишек.':'')
+    if(!b.timer)clearInterval(timer)
+   }
+   claim.onclick=()=>refresh(true)
+   timer=setInterval(count,500)
+   count()
+  }catch(e){
+   if(!claim.isConnected||!sheet.open)return
+   note.textContent=e.message
+   claim.textContent='Проверить ещё раз';claim.disabled=false;claim.onclick=()=>refresh()
+  }
+ }
+ refresh()
+}
+function styleMenu(skin=S.me.skin||1){
+ const active=S.me.skin||0
+ const mine=skin===0||S.me.ownedSkins?.includes(skin)
+ const chosen=active===skin
+ const thumbs=styles.slice(1).map((name,i)=>'<button type="button" data-style="'+(i+1)+'" aria-pressed="'+(skin===i+1)+'"><i style="background-position:'+i*100/3+'% 0"></i>'+name+'</button>').join('')
+ open('styles','Скины',shopNav(true)+'<div class="rack">'+thumbs+'</div><div id="model">'+portrait(S.me.avatar,S.me.color)+'</div>'+
+ '<div class="bankLine"><b>'+styles[skin]+'</b><button id="classic" class="link">Классика</button></div>'+
+ (mine?btn('wearStyle',chosen?'Уже надето':'Надеть','gold'):'<p class="hint">Премиальный образ можно примерить. Покупка за деньги пока недоступна.</p>')+
+ btn('changeHero','Выбрать персонажа','link'))
+ pickA=S.me.avatar;pickC=S.me.color;previewSkin=skin
+ prepare()
+ S.stage?.showAvatar(pickA,pickC,skin)
+ bindShopNav()
+ for(const b of contents.querySelectorAll('[data-style]'))b.onclick=()=>styleMenu(Number(b.dataset.style))
+ on('classic',()=>styleMenu(0));on('changeHero',editor)
+ if(mine){
+  $('wearStyle').disabled=chosen
+  on('wearStyle',()=>run(async()=>{await sign('style',{skin});dismiss();toast('Образ сохранён')}))
+ }
+}
+function shopNav(looks=false){
+ return '<div class="shopNav"><button id="goodsTab" aria-pressed="'+!looks+'">Аксессуары</button><button id="looksTab" aria-pressed="'+looks+'">Скины</button><button id="packsTab">Фишки</button></div>'
+}
+function bindShopNav(){
+ on('goodsTab',()=>shop());on('looksTab',()=>styleMenu());on('packsTab',wallet)
 }
 const groups=['Все',...new Set(items.map(i=>i.group)),'Мои']
 function shop(group='Все',scroll=0){
  if(!groups.includes(group))group='Все'
  const me=S.me,own=me.owned||[],equipped=items.find(i=>i.id===me.item)
- const selection=items.filter(i=>group==='Все'||group===i.group||group==='Мои'&&own.includes(i.id))
+ const selection=items.filter(i=>group==='Все'||group===i.group||group==='Мои'&&own.includes(i.id)).sort((a,b)=>a.price-b.price)
  const grid=selection.map(i=>{
   const has=own.includes(i.id),worn=me.item===i.id
   return '<button type="button" data-item="'+i.id+'" class="goods'+(worn?' worn':'')+'">'+mini(i)+'<b>'+i.name+'</b><span>'+(worn?icon('check')+'На столе':has?'Поставить':chips(i.price))+'</span></button>'
  }).join('')
- open('shop','Магазин','<div class="shopTop"><div><b>Аксессуары для стола</b><small>'+(equipped?'На столе · '+equipped.name:'Выбери предмет для своего места')+'</small></div><button id="shopWallet" title="Личный счёт"><span class="token"></span><span id="shopCash">'+num(me.balance)+'</span></button></div><div class="shelf">'+groups.map(g=>'<button data-group="'+g+'" aria-pressed="'+(g===group)+'">'+g+'</button>').join('')+'</div>'+
+ open('shop','Магазин',shopNav()+'<div class="shopTop"><div><b>Аксессуары для стола</b><small>'+(equipped?'На столе · '+equipped.name:'Выбери предмет для своего места')+'</small></div><button id="shopWallet" title="Личный счёт"><span class="token"></span><span id="shopCash">'+num(me.balance)+'</span></button></div><div class="shelf">'+groups.map(g=>'<button data-group="'+g+'" aria-pressed="'+(g===group)+'">'+g+'</button>').join('')+'</div>'+
  (selection.length?'<div class="collection">'+grid+'</div>':'<div class="empty">'+icon('bag')+'<b>Здесь будут твои аксессуары</b>'+btn('allItems','К витрине','gold')+'</div>')+
  '<p class="hint">Покупки за игровые фишки. Одновременно можно поставить один предмет.'+(!me.registered?' Чтобы сохранить коллекцию после закрытия вкладки, зарегистрируйся.':'')+'</p>')
+ bindShopNav()
  for(const b of contents.querySelectorAll('[data-item]'))b.onclick=()=>inspect(items[+b.dataset.item-1],group,sheet.scrollTop)
  for(const b of contents.querySelectorAll('[data-group]'))b.onclick=()=>shop(b.dataset.group)
  on('shopWallet',wallet);on('allItems',()=>shop())
@@ -314,14 +379,14 @@ function inspect(i,group,scroll){
  const me=S.me,has=me.owned?.includes(i.id),worn=me.item===i.id
  open('item',i.name,'<div class="itemArt">'+mini(i)+'<small>'+i.group+'</small></div>'+
  '<div class="listhead"><b>На счёте</b>'+chips(me.balance)+'</div>'+
- (has?'':'<div class="listhead"><span>После покупки</span>'+chips(me.balance-i.price)+'</div>')+
+ (has?'':'<div class="listhead"><span>'+(me.balance<i.price?'Не хватает':'После покупки')+'</span>'+chips(Math.abs(me.balance-i.price))+'</div>')+
  '<p class="hint">'+(worn?'Этот предмет уже стоит рядом с твоими фишками.':has?'Предмет из твоей коллекции появится рядом с фишками.':'После покупки предмет появится на столе. Его увидят все игроки.')+'</p>'+
- btn('getItem',worn?'Убрать со стола':has?'Поставить на стол':me.balance<i.price?'Недостаточно фишек':'Купить за '+num(i.price),'gold')+btn('backShop','Назад в магазин','link'))
- $('getItem').disabled=!has&&me.balance<i.price
+ btn('getItem',worn?'Убрать со стола':has?'Поставить на стол':me.balance<i.price?'Пополнить счёт':'Купить за '+num(i.price),'gold')+btn('backShop','Назад в магазин','link'))
  on('backShop',()=>shop(group,scroll))
+ if(!has&&me.balance<i.price)return on('getItem',wallet)
  on('getItem',()=>run(async()=>{
   await ensure()
-  await sign(has?'equip':'buy',{item:worn?0:i.id})
+  await sign(has?'equip':'buy',{item:worn?0:i.id,price:i.price})
   if(page==='item'){dismiss();toast(worn?'Предмет убран в коллекцию':i.name+' · на столе')}
  }))
 }
@@ -335,7 +400,7 @@ function lobby(){
  '<form class="links" id="byCode" hidden><input placeholder="Код или ссылка" aria-label="Код или ссылка" id="code" required maxlength="180" autocomplete="off"><button class="secondary">Войти</button></form>'+
  '<div id="mine"></div><div class="listhead"><b>Открытые столы</b>'+btn('refresh',icon('redo')+'<span class="sr-only">Обновить список</span>','tiny')+'</div><div id="roomList"><p class="hint">Ищем свободные места…</p></div>'+
  (!S.me.registered?'<div class="guestNav" >'+btn('login','Войти','link')+btn('reg','Регистрация','link')+'</div>':'')+btn('return','К тренировке','link'))
- on('lobbyAccount',wallet);on('return',dismiss);on('create',newTable)
+ on('lobbyAccount',wallet);on('return',S.home?training:dismiss);on('create',newTable)
  on('byLink',()=>{$('byCode').hidden=!$('byCode').hidden;if(!$('byCode').hidden)$('code').focus()})
  $('byCode').onsubmit=e=>{e.preventDefault();const raw=$('code').value.trim();const code=(raw.match(/[?&]room=([a-z0-9]+)/i)?.[1]||raw).toUpperCase();if(!/^[A-Z2-9]{10}$/.test(code))return showError('Введите код из 10 символов или ссылку на стол.');joinForm(code)}
  on('login',()=>accountAccess(false,lobby));on('reg',()=>accountAccess(true,lobby))
@@ -368,8 +433,7 @@ function newTable(){
   $('privacy').textContent=listed?'Стол появится в лобби.':'Войти можно по ссылке или коду.'
   $('from').innerHTML=chips(S.me.balance)
   $('buyin').innerHTML=chips(bb*100)
-  $('confirmTable').textContent=S.me.balance<bb*100?'Недостаточно фишек':'Создать и сесть за '+num(bb*100)
-  $('confirmTable').disabled=S.me.balance<bb*100
+  $('confirmTable').textContent=S.me.balance<bb*100?'Пополнить счёт':'Создать и сесть за '+num(bb*100)
  }
  for(const b of contents.querySelectorAll('[data-opt]'))b.onclick=()=>{
   const val=Number(b.dataset.val),key=b.dataset.opt
@@ -381,7 +445,7 @@ function newTable(){
  }
  update()
  on('backLobby',lobby)
- on('confirmTable',()=>run(async()=>{await connect('create',{listed,bb,seconds});rooms()}))
+ on('confirmTable',()=>S.me.balance<bb*100?wallet():run(async()=>{await connect('create',{listed,bb,seconds});rooms()}))
 }
 async function joinForm(code,auto=false){
  if(!/^[A-Z2-9]{10}$/.test(code)){toast('Проверь код стола.');return}
@@ -411,9 +475,9 @@ async function joinForm(code,auto=false){
  }
 }
 function menu(){
- open('menu','Меню игры','<div class="venue"><b>Пентхаус</b><small>Нью-Йорк · 78 этаж</small></div>'+row('person','profile','Мой персонаж')+row('friends','people',S.room?'Мой стол':'Лобби')+row('market','bag','Магазин')+row('bank','wallet','Личный счёт')+row('performers',S.playerVoice?'audio':'mute','Голоса игроков · '+(S.playerVoice?'вкл':'выкл'))+row('speech',S.voice?'audio':'mute','Голос дилера · '+(S.voice?'вкл':'выкл'))+row('rules','chat','Как играть')+row('history','clock','Последние раздачи')+(S.room?row('exit','logout','Покинуть стол'):row('reset','redo','Новая тренировка'))+'<p class="hint">Khasroy Poker · Только игровые фишки. Вывода и обмена на деньги нет.</p>')
+ open('menu','Меню игры','<div class="venue"><b>Пентхаус</b><small>Нью-Йорк · 78 этаж</small></div>'+row('homeMenu','logout','Главный экран')+row('person','profile','Мой персонаж')+row('friends','people',S.room?'Мой стол':'Лобби')+row('market','bag','Магазин')+row('bank','wallet','Личный счёт')+row('performers',S.playerVoice?'audio':'mute','Голоса игроков · '+(S.playerVoice?'вкл':'выкл'))+row('speech',S.voice?'audio':'mute','Голос дилера · '+(S.voice?'вкл':'выкл'))+row('rules','chat','Как играть')+row('history','clock','Последние раздачи')+(S.room?row('exit','logout','Покинуть стол'):row('reset','redo','Новая тренировка'))+'<p class="hint">Khasroy Poker · Только игровые фишки. Вывода и обмена на деньги нет.</p>')
  on('performers',()=>{togglePlayers();menu()})
- on('person',editor);on('friends',rooms);on('exit',leave)
+ on('homeMenu',goHome);on('person',editor);on('friends',rooms);on('exit',leave)
  on('rules',rules);on('market',shop);on('bank',wallet);on('speech',()=>{toggleVoice();menu()})
  on('reset',()=>{dismiss();practice(false);if(!S.stage)noise('deal')})
  on('history',()=>open('history','Последние раздачи',S.history.length?S.history.map(h=>'<p class="log"><b>№ '+h.hand+'</b> '+esc(h.result)+'</p>').join(''):'<p class="hint">Итог появится, когда завершится первая раздача.</p>'))
@@ -427,19 +491,24 @@ on('hand',peek)
 on('combo',()=>!S.analysis||S.game?.players.find(p=>p.id===S.me.id)?.folded?peek():explain())
 on('shop',shop);on('wallet',wallet)
 S.change=()=>{
+ if(S.home&&S.room)enterClub()
+ if(S.home)syncDoor()
  const key=[S.room?.code,S.room?.serial,S.game?.phase,S.game?.turn,S.game?.hand].join('/')
  if(key!==serial&&pop.className==='raisePanel')pop.hidden=true
  serial=key;drawButtons()
  if(page==='room'&&S.room)members()
+ if(page==='new'&&$('from'))$('from').innerHTML=chips(S.me.balance)
  if(page==='combo'&&sheet.open){if(S.analysis&&gKey===S.key&&!S.shown?.length)explain();else dismiss()}
  if(page==='shown'&&sheet.open&&(gKey!==S.key||!S.shown?.length))dismiss()
  if((page==='room'||page==='leave')&&!S.room)dismiss()
  if(chat.open)messages()
 }
 const reveal=()=>{$('curtain').hidden=true}
-const releaseTimer=setTimeout(reveal,7000)
-init().catch(e=>toast(e.message))
-import('./three/stage.js').then(async({stage})=>{
+let rendering,previewSkin=0
+function prepare(){
+ if(rendering)return rendering
+ const releaseTimer=setTimeout(reveal,8000)
+ return rendering=import('./three/stage.js').then(async({stage})=>{
  const ui=await stage({where,toast})
  const stop=()=>{
   S.stage=null;useStage(null)
@@ -453,8 +522,45 @@ import('./three/stage.js').then(async({stage})=>{
  useStage(ui)
  ui.sync(S)
  ui.start()
- if($('model'))ui.showAvatar(pickA,pickC)
+ if($('model')&&sheet.open)ui.showAvatar(pickA,pickC,previewSkin)
 }).catch(err=>{
  console.warn('3D:',err)
  toast('Открыли облегчённую версию стола. 3D недоступно в этом браузере.')
 }).finally(()=>{clearTimeout(releaseTimer);reveal()})
+}
+function syncDoor(){
+ const me=S.me
+ $('doorProfile').hidden=!me.registered
+ $('doorProfile').querySelector('span').textContent=me.name
+ $('doorLogin').hidden=$('doorJoin').hidden=!!me.registered
+ $('doorCash').textContent=num(me.balance)
+}
+function enterClub(){
+ S.home=false
+ $('skyline').inert=false;$('welcome').hidden=true
+ document.body.classList.remove('atDoor')
+ window.scrollTo(0,0)
+ prepare()
+}
+function training(){
+ dismiss();enterClub()
+ practice(true)
+}
+function goHome(){
+ if(S.room)return leave()
+ dismiss();resetAudio()
+ S.home=true
+ if(chat.open)chat.close()
+ $('skyline').inert=true;$('welcome').hidden=false
+ document.body.classList.add('atDoor')
+ $('cameraPanel').hidden=true
+ syncDoor()
+}
+on('door',goHome)
+on('doorSound',()=>{mute();soundIcon()})
+on('doorProfile',editor);on('wardrobe',editor)
+on('doorLogin',()=>accountAccess(false));on('doorJoin',()=>accountAccess(true))
+on('doorWallet',wallet);on('doorShop',()=>shop())
+on('findGame',lobby);on('hostGame',newTable)
+on('train',training)
+init().catch(e=>toast(e.message))

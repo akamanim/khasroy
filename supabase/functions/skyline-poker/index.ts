@@ -3,7 +3,7 @@ import {roomOp} from './room.ts'
 import {Fail} from './store.ts'
 
 const cors=new Set(['https://khasroy.vercel.app','http://127.0.0.1:4173','http://localhost:3000'])
-const accountOps=new Set(['register','login','guest','logout','profile','me','buy','equip'])
+const accountOps=new Set(['register','login','guest','logout','profile','me','buy','equip','bonus','claim','style'])
 const roomOps=new Set(['create','join','info','list','leave','poll','bot','unbot','chat','deal','act','peek','rebuy'])
 Deno.serve(async req=>{
   const origin=req.headers.get('origin')||''

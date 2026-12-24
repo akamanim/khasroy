@@ -8,6 +8,7 @@ export type Player = {
   bot: boolean;
   stack: number;
   item?: number;
+  skin?: number;
   peekAt?: number;
 };
 
@@ -132,8 +133,8 @@ function start(players: Player[], dealer: number, hand: number, now: number, bb 
   }
   const small = n === 2 ? dealer : (dealer + 1) % n;
   const big = (small + 1) % n;
-  const seats: Seat[] = players.map(({ id, name, avatar, color, bot, stack, item }) => ({
-    id, name, avatar, color, bot, stack, item: item ?? 0, peekAt: 0, bet: 0, total: 0, cards: [], win: 0,
+  const seats: Seat[] = players.map(({ id, name, avatar, color, bot, stack, item, skin }) => ({
+    id, name, avatar, color, bot, stack, item: item ?? 0, skin: skin ?? 0, peekAt: 0, bet: 0, total: 0, cards: [], win: 0,
     folded: false, allIn: false, last: "", acted: -1,
   }));
   const g: Game = {
@@ -420,7 +421,7 @@ export function view(g: Game, id: string) {
     players: g.players.map(p => ({
       id: p.id, name: p.name, avatar: p.avatar, color: p.color, bot: p.bot,
       stack: p.stack, bet: p.bet, total: p.total, folded: p.folded, allIn: p.allIn,
-      last: p.last, win: p.win, item: p.item ?? 0, peekAt: p.peekAt ?? 0,
+      last: p.last, win: p.win, item: p.item ?? 0, skin: p.skin ?? 0, peekAt: p.peekAt ?? 0,
       cards: p.id === id || (showdown && !p.folded) ? [...p.cards] : [],
     })),
   };

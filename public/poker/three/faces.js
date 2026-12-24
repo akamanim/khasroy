@@ -113,7 +113,7 @@ function eyesMap(pigment){
  return t
 }
 
-export function face(index,skinHex){
+export function face(index,skinHex,coverEyes=false){
  const dealer=index===16
  const i=dealer?16:index&15, woman=dealer||[1,4,8,10,12,14,15].includes(i)
  const root=new T.Group(),model=new T.Group()
@@ -494,7 +494,7 @@ export function face(index,skinHex){
    return [x,y,depth(x,y)+1.4,mark]
   })
  }
- if(i===5||i===7||i===12){
+ if(!coverEyes&&(i===5||i===7||i===12)){
   const dark=i===5,round=i===7,frame=dark?color(0xaa7b48):round?gold:color(0x773147)
   const rx=dark?74:round?63:64,ry=dark?55:round?54:47
   const lens=(s,a)=>{

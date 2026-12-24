@@ -1,5 +1,6 @@
 import * as T from './three.js'
 import {batch} from './batch.js'
+import {penthouse} from './penthouse.js'
 const PI=Math.PI, tau=2*PI
 export const point=(x,y,z)=>new T.Vector3(x,y,z)
 export const clamp=(a,l,r)=>Math.min(r,Math.max(l,a))
@@ -86,7 +87,7 @@ export function loft(scene){
   for(const [stop,color] of [[0,'#fffcd8ad'],[.2,'#ffbf6566'],[.5,'#f3823522'],[1,'#c3480600']])grad.addColorStop(stop,color)
   c.fillStyle=grad;c.fillRect(0,0,128,128)
  })
- for(let i=0;i<12;i++){
+ for(let i=3;i<9;i++){
   const a=tau*(i+.5)/12
   const g=new T.Group()
   g.position.set(Math.sin(a)*4.46,0,Math.cos(a)*4.46)
@@ -111,7 +112,12 @@ export function loft(scene){
   fixed.add(batch(g))
  }
  scene.add(fixed)
+ const suite=penthouse(scene,texture,contact,halo)
  // Cut away the two walls between the camera and the table.
  const forward=point(0,0,0)
- return cam=>{cam.getWorldDirection(forward);for(const g of fixed.children)g.visible=g.position.x*forward.x+g.position.z*forward.z>0}
+ return (cam,time=0)=>{
+  cam.getWorldDirection(forward)
+  for(const g of fixed.children)g.visible=g.position.x*forward.x+g.position.z*forward.z>0
+  suite(forward,time)
+ }
 }

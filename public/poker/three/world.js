@@ -5,6 +5,7 @@ import {actor} from './actors.js'
 import {table} from './table.js'
 import {accessory} from './boutique.js'
 import {stack} from './props.js'
+import {chipLane,placing,rackChips,updateChips} from './chip-motion.js'
 import {dealerTable} from './dealer.js'
 const {sin,cos,PI,atan}=Math
 const ease=u=>u*u*(3-2*u)
@@ -51,10 +52,11 @@ export function world({gpu=false,sound}={}){
   const {game:g,players,me,key,now}=data
   viewState=data
   const first=key!==hand||!prev, end=g?.phase==='end',show=end&&!first&&prev?.phase!=='end'
-  for(const [id,u] of users)if(!players.some(p=>p.id===id&&p.avatar===u.avatar&&p.color===u.color)){
+  for(const [id,u] of users)if(!players.some(p=>p.id===id&&p.avatar===u.avatar&&p.color===u.color&&(p.skin||0)===u.skin)){
    disposeFigure(u.root);users.delete(id)
   }
-  if(!reframe)dealer.sync(data,time)
+  const lastCall=show&&g.showdown&&players.some(p=>placing(p,prev.players.find(b=>b.id===p.id)))
+  if(!reframe)dealer.sync(data,time+(lastCall?.74:0))
   if(first){award=end?players.find(p=>p.win)?.id:null;finishAt=-10;ending=null}
   if(show){
    ending=finale(g,time,dealer.until)
@@ -65,7 +67,7 @@ export function world({gpu=false,sound}={}){
    const seat=chairs[p.pos]
    let u=users.get(p.id)
    if(!u){
-    u={...actor(p.avatar,p.color),avatar:p.avatar,color:p.color,action:'idle',since:-10}
+    u={...actor(p.avatar,p.color,p.skin||0),avatar:p.avatar,color:p.color,skin:p.skin||0,action:'idle',since:-10}
     users.set(p.id,u)
     u.root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})
     scene.add(u.root)
@@ -91,7 +93,7 @@ export function world({gpu=false,sound}={}){
    if(!end&&!p.folded&&p.id!==me&&p.peekAt&&p.peekAt!==before?.peekAt&&now-p.peekAt<6500&&!reframe)motion(p.id,'peek',dealer.opening?Math.max(time,dealer.pockets):time)
    if(first&&g&&!end&&p.bot&&!p.folded&&!reframe&&p.pos%2===1)motion(p.id,'peek',Math.max(time,dealer.pockets)+.1+p.pos*.135)
   }
-  const token=JSON.stringify([key,mobile,g?.board,g?.phase,g?.pot,players.map(p=>[p.id,p.pos,p.folded,p.stack,p.bet,p.win,p.item])])
+  const token=JSON.stringify([key,mobile,g?.board,g?.phase,g?.pot,players.map(p=>[p.id,p.pos,p.folded,p.stack,p.bet,p.total,p.win,p.item,p.avatar,p.color,p.skin])])
   if(token!==selected||reframe){
    selected=token
    pieces.clear()
@@ -106,28 +108,14 @@ export function world({gpu=false,sound}={}){
     ground.position.copy(rack.position);ground.rotation.copy(rack.rotation);seatShadows.add(ground)
     contact(ground,0,-.894,.08,1.62,1.72,.97)
     contact(ground,0,.001,.648,.93,.48,.46)
-    const side=mobile?([1,-1,-1,1,1,-1][p.pos]):(p.pos===1||p.pos===4?-1:1)
-    const depth=mobile?.865:(p.pos===1||p.pos===4?.84:.767)
-    const chips=p.stack>0?Math.min(5,Math.ceil(p.stack/1750)):0
-    contact(ground,.395*side,.002,depth,.59,.39,.65)
-    for(let i=0;i<chips;i++){
-     const coin=stack(['blue','red','gold','black','green'][i],Math.min(12,Math.ceil(p.stack/(525+i*160))))
-     coin.position.set(side*(.28+(i%3)*.118),.003,depth+Math.floor(i/3)*.114)
-     coin.rotation.y=.88*i+1.51*p.pos;rack.add(coin)
-    }
+    const {side,depth}=chipLane(mobile,p.pos)
+    rackChips({u:users.get(p.id),p,b,g,time,first,reframe,rack,ground,mobile})
     if(p.item){
      const prop=accessory(p.item)
      if(mobile)prop.scale.setScalar(.82)
      prop.position.set(-side*(mobile?.33:.39),.004,depth+.023)
      prop.rotation.y=(p.pos===0?Math.PI:0)-side*.2
      rack.add(prop);contact(ground,-side*(mobile?.33:.39),.002,depth+.023,.36,.33,.64)
-    }
-    if(!g)continue
-    if(p.bet&&!end){
-     const delta=stack(p.bet>=200?'blue':'red',Math.min(9,Math.ceil(p.bet/35)))
-     delta.position.set(-side*.255,.004,mobile?1.153:1.012)
-     rack.add(delta)
-     if(!reframe&&p.bet>b?.bet)animatePieces.push({obj:delta,from:point(-side*.24,.14,.65),to:delta.position.clone(),t:time+.1,dur:.41,kind:'slide'})
     }
    }
    if(g){
@@ -171,7 +159,9 @@ export function world({gpu=false,sound}={}){
    const a=s.yaw+rotation
    const d=2.21/zoom
    const at=time-(seen.peek??-10)
-   const glance=reduced?0:ease(clamp(at/.45,0,1))*ease(clamp((2.01-at)/.46,0,1))
+   const toss=time-(seen.wallet?.latest?.start??-10)
+   const glance=reduced?0:Math.max(ease(clamp(at/.45,0,1))*ease(clamp((2.01-at)/.46,0,1)),
+     ease(clamp(toss/.26,0,1))*ease(clamp((1.65-toss)/.45,0,1)))
    centerY=(mobile?.47:.55)-.175*glance+(portrait!=null?(mobile?.115:.059):0)
    target.copy(s.point(0,centerY,.2+.18*glance))
    cam.position.set(target.x+sin(a)*d,centerY+.43+incline*d+.37*glance,target.z+cos(a)*d)
@@ -197,14 +187,16 @@ export function world({gpu=false,sound}={}){
   cam.aspect=aspect
   cam.fov=2*atan(sceneWidth/2/aspect/cam.position.distanceTo(target))*180/PI
   cam.lookAt(target);cam.updateProjectionMatrix();cam.updateMatrixWorld()
-  shade(cam)
+  shade(cam,reduced?0:time)
   for(const [id,u] of users){
    const s=u.seat
    const dir=atan((to.x-s.x)*cos(s.yaw)-(to.z-s.z)*sin(s.yaw))
    const peeking=u.peek!=null&&time>=u.peek&&time-u.peek<1.68
    const elapsed=time-(peeking?u.peek:u.since)
-   const action=elapsed<0||elapsed>4||reduced?'idle':peeking?'peek':u.action
-   u.update({time:reduced?1:time,dt,voice:reduced?0:speech?.(id),focus:u.active,folded:u.p.folded,look:seen&&id===focus?0:clamp(dir*.74,-1,1),elapsed,action})
+   const chips=updateChips(u,time,reduced,sound)
+   const staking=u.wallet?.latest?.start===u.since&&!peeking&&['call','bet','raise','allin'].includes(u.action)
+   const action=elapsed<0||elapsed>4||reduced||staking?'idle':peeking?'peek':u.action
+   u.update({time:reduced?1:time,dt,voice:reduced?0:speech?.(id),focus:u.active,folded:u.p.folded,look:seen&&id===focus?0:clamp(dir*.74,-1,1),elapsed,action,chips})
    // A close-up uses the camera on the felt: foreground seats cannot block the shot.
    u.root.visible=!(seen||solo||cut>.5)||seen===u||u.root.position.distanceTo(cam.position)>2.08
   }

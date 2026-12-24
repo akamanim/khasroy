@@ -89,13 +89,14 @@ for(let i=0;i<3000;i++){
 }
 console.log('PASS 3,000 deterministic flops, turns and rivers with immutable inputs')
 
-const prices=[500,750,1000,1250,1500,2000,750,1000,1250,1500,2000,3000,1000,1500,2000,2500,3000,4000,2000,2500,3500,5000,7500,10000]
+const prices=[1000,1500,2000,3000,4000,5000,6000,7500,10000,12500,15000,20000,25000,35000,50000,75000,100000,150000,200000,300000,500000,750000,1000000,2000000]
 const file=(path,encoding)=>readFile(new URL('../'+path,import.meta.url),encoding)
-const sql=await file('supabase/migrations/20261224123000_sky_poker_club.sql','utf8')
+const sql=await file('supabase/migrations/20261224144500_sky_hourly_bonus.sql','utf8')
 const server=sql.match(/prices\s+integer\[\]\s*:=\s*array\[([\s\d,]+)\]/i)
 assert(server)
 assert.deepEqual(server[1].split(',').map(Number),prices)
 assert.deepEqual(items.map(i=>i.price),prices)
+assert(prices.every((value,i)=>i===0||prices[i-1]<value))
 assert.equal(new Set(items.map(i=>i.name)).size,24)
 assert.equal(new Set(items.map(i=>i.group)).size,4)
 assert.equal(new Set(items.map(i=>i.position)).size,24)

@@ -6,8 +6,8 @@ const get=(k,where=localStorage)=>{try{return JSON.parse(where.getItem('sky.'+k)
 const save=(k,v,where=localStorage)=>{try{if(v==null)where.removeItem('sky.'+k);else where.setItem('sky.'+k,JSON.stringify(v))}catch{}}
 let identifying=null,nearDatabase=true
 let token=get('token',sessionStorage)||get('login')||''
-const guest=()=>({id:'self',balance:50000,item:0,owned:[],name:'Гость'+(1000+Math.floor(Math.random()*9000)),avatar:0,color:0,registered:false,...get('look')})
-export const S={practiceId:0,playerVoice:(get('playerVoice')??get('voice'))!==false,voice:get('voice')!==false,me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
+const guest=()=>({id:'self',balance:50000,item:0,owned:[],skin:0,ownedSkins:[],name:'Гость'+(1000+Math.floor(Math.random()*9000)),avatar:0,color:0,registered:false,...get('look')})
+export const S={home:true,practiceId:0,playerVoice:(get('playerVoice')??get('voice'))!==false,voice:get('voice')!==false,me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
 let local,off=false,timer,polling=false,lastSeen='',toasting
 export function toast(msg){
  $('notice').textContent=msg
@@ -74,7 +74,7 @@ function localProfile(previous){
  if(!p)return
  const bot=local.players.find(b=>b.bot&&b.avatar===S.me.avatar)
  if(bot)Object.assign(bot,{avatar:p.avatar,name:names[p.avatar]})
- Object.assign(p,{id:S.me.id,name:S.me.name,avatar:S.me.avatar,color:S.me.color,item:S.me.item||0})
+ Object.assign(p,{id:S.me.id,name:S.me.name,avatar:S.me.avatar,color:S.me.color,item:S.me.item||0,skin:S.me.skin||0})
  local.order=local.order.map(i=>i===previous?S.me.id:i)
  S.game=view(local,S.me.id);draw(false)
 }
@@ -111,7 +111,7 @@ export function practice(flop=false){
 export function syncBalance(data){
  if(!Number.isSafeInteger(data.balance))return
  S.me.balance=data.balance
- for(const id of ['cash','lobbyCash','shopCash'])if($(id))$(id).textContent=num(data.balance)
+ for(const id of ['cash','lobbyCash','shopCash','doorCash'])if($(id))$(id).textContent=num(data.balance)
 }
 function apply(data){
  $('conn').hidden=true
@@ -160,6 +160,7 @@ export async function profile(data){
  localProfile(S.me.id)
 }
 export async function ensure(){
+ if(identifying)await identifying
  if(!token){
   identifying??=sign('guest',{name:S.me.name,avatar:S.me.avatar,color:S.me.color}).finally(()=>{identifying=null})
   await identifying
@@ -221,7 +222,7 @@ export async function talk(text='',reaction=-1){
   off=true
   setTimeout(()=>{
     off=false
-    if(local!==hand||!local)return
+    if(local!==hand||!local||S.home)return
     const bot=local.players.filter(p=>p.bot)[Math.floor(Math.random()*5)]
     const m={...msg,id:crypto.randomUUID(),sender:bot.id,name:bot.name,at:Date.now(),reaction:reaction<0?7*(Math.random()>.8):[0,1,2,6,9,12,13,15,16,18,19,20][Math.floor(Math.random()*12)],text:''}
     S.chat.push(m);notify()
@@ -241,6 +242,7 @@ function cover(){
  pocket(S,S.game?.players.find(p=>p.id===S.me.id),S.key)
 }
 export function peek(){
+ if(S.home)return
  if(S.peek)return cover()
  const p=S.game?.players?.find(p=>p.id===S.me.id)
  if(!p?.cards?.length||S.game.showdown&&!p.folded)return
@@ -270,7 +272,7 @@ function updateClock(){
 }
 setInterval(()=>{
  if(local&&local.phase!=='end'){
-  const hold=S.stage?.dealing||document.hidden||$('sheet').open||$('chat').open
+  const hold=S.home||S.stage?.dealing||document.hidden||$('sheet').open||$('chat').open
   if(hold){if(!pausedAt)pausedAt=Date.now()}
   else{
    if(pausedAt&&(!S.firstPeek||S.known||local.players[local.turn]?.bot))startClock()

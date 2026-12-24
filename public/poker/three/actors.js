@@ -1,6 +1,8 @@
 import * as T from './three.js'
 import {face} from './faces.js'
 import {batch} from './batch.js'
+import {dress} from './skins.js'
+import {grasp} from './chip-motion.js'
 
 // Local coordinates are relative to the cushion's centre, at felt height.
 // Positive z points toward the pot. All poses use the same landmarks.
@@ -624,6 +626,7 @@ function arm(root,s,i,suit,size,shoulderX,t){
  const {mesh,orb,rod}=t
  const upper=child(root),lower=child(root)
  const {hand,prox,tips,index,tip,thumb}=glove(root,s,i,size,t)
+ hand.name=s<0?'Right hand':'Left hand'
  const whiteCuff=[2,5,7,9,11].includes(i),puff=[1,4,8,10,12,15].includes(i)
  const cap=puff?.118:[3,5,11,13].includes(i)?.12:.111
  const sleeve=i===11?white:i===7?0xe3cabb:i===15||i===6?ink:suit
@@ -714,6 +717,7 @@ function arm(root,s,i,suit,size,shoulderX,t){
   thumb.rotation.y=pinch*s
   thumb.rotation.x=pinch*.71+sign*.63
   thumb.rotation.z=sign*s*1.38
+  if(goal.grip)grasp(goal.grip,{hand,prox,tips,index,tip,thumb},s,size)
   solve(body)
  }
 }
@@ -742,9 +746,9 @@ const style=[
 ]
 const tempo=[1.02,.92,.84,1.06,.975,.91,1.17,.87,.894,1.03,.966,.82,.936,1.041,1.11,.90]
 
-export function actor(avatarIndex=0,colorIndex=0){
+export function actor(avatarIndex=0,colorIndex=0,skinIndex=0){
  const i=avatarIndex&15,femme=[1,4,8,10,12,14,15].includes(i)
- const suit=colors[colorIndex]||neutral[i]
+ const suit=([null,0x191524,0x192642,0x791b37,0xe8dcc8][skinIndex])||colors[colorIndex]||neutral[i]
  const trait=style[i]
  const [slope,angle,lean,width,height,dominant]=trait[0]
  const size=width*(femme?.87:1)
@@ -753,11 +757,13 @@ export function actor(avatarIndex=0,colorIndex=0){
  root.name='player-'+i
  const t=studio()
  seat(base,i,t);legs(base,i,suit,t);batch(base)
- suitModel(body,i,suit,width,femme,t);batch(body)
- const head=face(i,skin[i])
+ suitModel(body,i,suit,width,femme,t)
+ const head=face(i,skin[i],skinIndex===2||skinIndex===3)
  body.add(head.root)
  head.root.position.set(0,.57,.05)
  head.root.scale.setScalar(.98)
+ if(skinIndex>0)dress({root,body,head:head.root},skinIndex,i)
+ batch(body)
  const span=(femme?.268:.32)*width
  const right=arm(root,-1,i,suit,size,span,t), left=arm(root,1,i,suit,size,span,t)
  const turn=point()
@@ -765,7 +771,7 @@ export function actor(avatarIndex=0,colorIndex=0){
  const previous={smile:0,frown:0,surprise:0,talk:0}
  const signature=i%8
  let listening=0,dropped=0,gaze=0,first=true
- function update({time=0,dt=.016,focus=false,folded=false,action='idle',elapsed=0,look=0,voice=0}={}){
+ function update({time=0,dt=.016,focus=false,folded=false,action='idle',elapsed=0,look=0,voice=0,chips=null}={}){
   const rate=first?1:1-Math.exp(-min(.1,max(.001,dt))*13)
   const lag=first?1:1-Math.exp(-min(.1,max(.001,dt))*5)
   first=false
@@ -850,7 +856,22 @@ export function actor(avatarIndex=0,colorIndex=0){
    eyesX=mix(eyesX,.13*dominant,eyeContact)
    pan=mix(pan,.04*dominant,eyeContact)
   }
-  if(action==='peek'){
+  if(chips){
+   // The staking hand follows the pile exactly during contact. Body and gaze
+   // anticipate the reach, then follow the chips as they travel to the pot.
+   const h=chips.side>0?b:a,support=h===a?b:a
+   const {weight,follow,side,push}=chips
+   h.grip=chips
+   pitch=mix(pitch,.25+.119*follow+(push?.075:0)+.14*(1-size),weight)
+   yaw=mix(yaw,-side*(.115+.074*follow),weight)
+   roll=mix(roll,-side*.046,weight)
+   nod=mix(nod,.34-.235*follow,weight)
+   pan=mix(pan,side*(.24-.31*follow),weight)
+   eyesY=mix(eyesY,-.69+.28*follow,weight)
+   eyesX=mix(eyesX,side*(.39-.57*follow),weight)
+   frown+=.12*weight
+   pose(support,weight,.249,.082,.507,.614,.075,.37,.298)
+  }else if(action==='peek'){
    // A glance, a reach, and only then a look. The far palm screens the edges
    // while thumb and index flex around the near corner. Keep timing common
    // across the cast so the card mesh moves at the same beat as the fingers.

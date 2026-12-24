@@ -146,7 +146,7 @@ function start(players, dealer, hand, now, bb = BB, seconds = 30) {
     }
     const small = n === 2 ? dealer : (dealer + 1) % n;
     const big = (small + 1) % n;
-    const seats = players.map(({ id, name, avatar, color, bot, stack, item })=>({
+    const seats = players.map(({ id, name, avatar, color, bot, stack, item, skin })=>({
             id,
             name,
             avatar,
@@ -154,6 +154,7 @@ function start(players, dealer, hand, now, bb = BB, seconds = 30) {
             bot,
             stack,
             item: item ?? 0,
+            skin: skin ?? 0,
             peekAt: 0,
             bet: 0,
             total: 0,
@@ -652,6 +653,7 @@ export function view(g, id) {
                 last: p.last,
                 win: p.win,
                 item: p.item ?? 0,
+                skin: p.skin ?? 0,
                 peekAt: p.peekAt ?? 0,
                 cards: p.id === id || (showdown && !p.folded) ? [
                     ...p.cards

@@ -117,15 +117,16 @@ export function announce(prev,g,id,spatial=false,online=false){
   step++
   stopIf(s=>s.clip&&s.kind!=='preview')
   say(g.players.find(p=>p.id===event.id),event.action)
-  if(!['fold','check'].includes(event.action))fx('chips',.03,.35)
+  if(!spatial&&!['fold','check'].includes(event.action))fx('chips',.03,.35)
  }
  if(!spatial&&g.board.length>prev.board.length)fx('deal',.22,.33)
  if(g.phase==='end'&&prev.phase!=='end'){
   const winner=g.players.filter(p=>p.win&&!p.folded).sort((a,b)=>b.win-a.win)[0]
   const showdown=!!g.showdown
-  if(showdown)fx('show',1.03,.56)
-  if(winner)say(winner,'win',showdown?(g.board.length>prev.board.length?2.87:2.19):1.04)
-  fx('chips',1.26,.47)
+  const finish=spatial&&showdown&&g.players.some(p=>p.total>prev.players.find(q=>q.id===p.id)?.total)?.74:0
+  if(showdown)fx('show',1.03+finish,.56)
+  if(winner)say(winner,'win',showdown?(g.board.length>prev.board.length?2.87:2.19)+finish:1.04)
+  fx('chips',1.26+finish,.47)
  }else if(g.phase!==prev.phase)fx(g.phase,.98,.54)
  else if(g.legal&&!prev.legal)fx('your',1,.52)
 }

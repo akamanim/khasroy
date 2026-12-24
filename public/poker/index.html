@@ -8,19 +8,44 @@
 <title>Khasroy Poker · Пентхаус на 78-м этаже</title>
 <meta name="description" content="Техасский холдем в ночном пентхаусе. Живые столы для 2–6 игроков, игра с друзьями и тренировка. Только игровые фишки.">
 <link rel="icon" href="/poker/mark.svg">
-<link rel="preload" as="image" href="/poker/city.webp">
+<link rel="preload" as="image" href="/poker/penthouse.webp" fetchpriority="high">
 <link rel="preload" as="image" href="/poker/desk.svg">
 <link rel="stylesheet" href="/poker/game.css">
 <link rel="stylesheet" href="/poker/panels.css">
 <link rel="stylesheet" href="/poker/three/cinema.css">
 <link rel="stylesheet" href="/poker/club.css">
-<link rel="modulepreload" href="/poker/three/three.js">
+<link rel="stylesheet" href="/poker/foyer.css">
 </head>
-<body>
-<div id="skyline">
+<body class="atDoor">
+<section id="welcome" aria-label="Главный экран">
+ <div class="foyerNav">
+  <div class="floorName"><img src="/poker/mark.svg" alt=""><span>Пентхаус<small>Нью-Йорк · 78 этаж</small></span></div>
+  <div class="foyerUser">
+   <button id="doorSound" aria-label="Звук"><i data-i="audio"></i></button>
+   <button id="doorLogin"><i data-i="profile"></i>Войти</button>
+   <button id="doorJoin">Регистрация</button>
+   <button id="doorProfile" hidden><i data-i="profile"></i><span></span></button>
+  </div>
+ </div>
+ <div class="foyerPlay">
+  <h1>Khasroy <small>Poker</small></h1>
+  <div class="ways">
+   <button id="findGame"><i data-i="people"></i>Найти игру<i data-i="arrow"></i></button>
+   <button id="train"><i data-i="cards"></i>Тренировка<i data-i="arrow"></i></button>
+   <button id="hostGame"><i data-i="plus"></i>Создать стол</button>
+  </div>
+ </div>
+ <nav aria-label="Клуб" class="foyerLinks">
+  <button id="wardrobe"><i data-i="profile"></i>Персонаж</button>
+  <button id="doorShop"><i data-i="bag"></i>Магазин</button>
+  <button id="doorWallet" aria-label="Личный счёт"><span class="token"></span><span id="doorCash">50 000</span><i data-i="plus"></i></button>
+  <span>Только игровые фишки</span>
+ </nav>
+</section>
+<div id="skyline" inert>
  <div class="room"></div>
  <header>
-  <div class="logo"><img src="/poker/mark.svg" alt=""><span>Khasroy<small>Poker</small></span></div>
+  <button id="door" class="logo" aria-label="Главный экран"><img src="/poker/mark.svg" alt=""><span>Khasroy<small>Poker</small></span></button>
   <div class="place"><div>Пентхаус</div><small>Нью-Йорк · 78 этаж</small></div>
   <button id="mode" class="mode"><i></i><span id="modename">Тренировка</span><b></b><span class="token"></span><span id="stakes">25 / 50</span></button>
   <div class="right">
@@ -40,7 +65,7 @@
    <button id="sweep" aria-label="Пропустить анимацию раздачи" title="Пропустить анимацию раздачи" hidden><span></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M5 5v14l11-7zM17 5h2v14h-2z"/></svg></button>
    <div id="cameraPanel" hidden>
     <button id="fromSeat">За столом</button><button id="fromTop">Вид сверху</button>
-    <button id="myShot">Крупный план</button>
+    <button id="loungeView">Панорама пентхауса</button><button id="myShot">Крупный план</button>
     <button id="dealerShot">Лия · Дилер</button>
     <label><input id="cinematic" type="checkbox" checked> Автоматические крупные планы</label>
     <small>Камера показывает раздачу, вскрытие и победителей. Проведите по экрану, чтобы повернуть стол, или нажмите на персонажа.</small>
@@ -78,9 +103,9 @@
  </footer>
  <div id="barTime" hidden></div>
  <div id="pop" hidden></div>
- <div id="notice" role="status" hidden></div>
  <div id="conn" hidden>Переподключаемся…</div>
 </div>
+<div id="notice" role="status" hidden></div>
 <dialog id="sheet" aria-labelledby="title"><div class="sheethead"><h2 id="title"></h2><button id="close" aria-label="Закрыть"><i data-i="close"></i></button></div><div id="contents"></div><p class="error" id="error" hidden role="alert"></p></dialog>
 <dialog id="chat" aria-label="Чат стола">
  <div class="sheethead"><h2>Чат стола</h2><button id="closeChat" aria-label="Закрыть чат"><i data-i="close"></i></button></div>

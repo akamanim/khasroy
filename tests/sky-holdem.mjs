@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import {randomInt} from "node:crypto"
 import {createGame, move, nextHand, tick, view} from "../supabase/functions/skyline-poker/holdem.ts"
-import {view as practiceView} from "../public/poker/training.js"
+import {createGame as practiceGame, view as practiceView} from "../public/poker/training.js"
 const players=(stacks, bot=false)=>stacks.map((stack,i)=>({id:'p'+i,name:'Гость '+i,bot,avatar:i,color:i,stack}))
 const table=(...stacks)=>createGame(players(stacks),0)
 const send=(g,act,n=0)=>move(g,g.players[g.turn].id,act,n,g.deadline-29999)
@@ -17,6 +17,18 @@ const rig=(g,board,hands)=>{
   assert.equal(deck.length,new Set(deck).size)
 }
 const full=g=>JSON.parse(JSON.stringify(g))
+{
+ const seated=players([5000,5000])
+ Object.assign(seated[0],{skin:4,ownedSkins:[2,4]})
+ for(const [start,show] of [[createGame,view],[practiceGame,practiceView]]){
+   const g=start(seated,0)
+   const seen=show(g,'p1')
+   assert.deepEqual(seen.players.map(p=>p.skin),[4,0])
+   assert.equal('ownedSkins' in seen.players[0],false)
+   assert.equal('ownedSkins' in g.players[0],false)
+   assert.deepEqual(seen.players[0].cards,[])
+ }
+}
 {
  const g=table(5000,5000), before=full(g)
  assert.equal(g.dealer,0);assert.equal(g.small,0);assert.equal(g.big,1);assert.equal(g.turn,0)

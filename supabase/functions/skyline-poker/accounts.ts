@@ -7,11 +7,14 @@ export type Account = {
   color: number;
   registered: boolean;
   balance: number;
+  bonusAt: number;
   owned: number[];
   item: number;
+  ownedSkins: number[];
+  skin: number;
 };
 
-const fields = "id,name,avatar,color,registered,balance,owned,item";
+const fields = "id,name,avatar,color,registered,balance,bonusAt:bonus_at,owned,item,ownedSkins:owned_skins,skin";
 const encoder = new TextEncoder();
 const tokenFormat = /^[0-9a-f]{64}$/;
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
@@ -52,13 +55,22 @@ export async function account(
   body: Record<string, unknown>,
   token: string,
   ip: string
-): Promise<{ me: Account | null; token?: string }> {
+): Promise<{ me: Account | null; token?: string; now?: number; reserved?: number; available?: boolean; granted?: boolean }> {
   if (op === "me") return { me: await findAccount(token) };
   if (op === "logout") {
     if (tokenFormat.test(token)) {
       await db(`sky_sessions?token_hash=eq.${await digest(token)}&select=expires_at`, "DELETE");
     }
     return { me: null };
+  }
+  if (op === "bonus" || op === "claim") {
+    const me = await findAccount(token);
+    if (!me) throw new Fail("Срок входа истёк. Войдите снова.", 401);
+    const result = await db("rpc/sky_hourly_bonus", "POST", { p_player: me.id, p_claim: op === "claim" });
+    return {
+      me: { ...me, balance: result.balance, bonusAt: result.bonusAt },
+      now: result.now, reserved: result.reserved, available: result.available, granted: result.granted,
+    };
   }
   if (op === "buy" || op === "equip") {
     const me = await findAccount(token);
@@ -67,11 +79,34 @@ export async function account(
     if (typeof item !== "number" || !Number.isInteger(item) || item < (op === "buy" ? 1 : 0) || item > 24) {
       throw new Fail("Выберите предмет из магазина.");
     }
-    const result = await db("rpc/sky_trade", "POST", { p_player: me.id, p_item: item, p_buy: op === "buy" });
+    const quote = body.price;
+    const changed = "Цена изменилась. Обновите страницу и проверьте цену в магазине.";
+    if (op === "buy" && (typeof quote !== "number" || !Number.isInteger(quote) || quote < 1 || quote > 2_000_000)) {
+      throw new Fail(changed, 409);
+    }
+    const result = await db("rpc/sky_trade", "POST", {
+      p_player: me.id, p_item: item, p_buy: op === "buy", p_quote: op === "buy" ? quote : null,
+    });
+    if (result.status === "requote") throw new Fail(changed, 409);
     if (result.status === "short") throw new Fail("На личном счёте мало фишек.", 409);
     if (result.status === "unowned") throw new Fail("Сначала купите этот предмет.", 403);
     if (result.status !== "ok" || !result.me?.id) throw new Fail("Не удалось выбрать предмет.", 400);
-    return { me: result.me };
+    return { me: { ...me, ...result.me } };
+  }
+  if (op === "style") {
+    const me = await findAccount(token);
+    if (!me) throw new Fail("Срок входа истёк. Войдите снова.", 401);
+    const skin = body.skin;
+    if (typeof skin !== "number" || !Number.isInteger(skin) || skin < 0 || skin > 4) {
+      throw new Fail("Выберите образ из каталога.", 400);
+    }
+    const locked = "Этот образ пока недоступен.";
+    if (skin && !me.ownedSkins.includes(skin)) throw new Fail(locked, 403);
+    // Verify ownership again in the update in case it changed since login.
+    const owned = skin ? `&owned_skins=cs.%7B${skin}%7D` : "";
+    const rows = await db(`sky_accounts?id=eq.${me.id}${owned}&select=${fields}`, "PATCH", { skin });
+    if (!rows[0]) throw new Fail(locked, 403);
+    return { me: rows[0] };
   }
   if (op === "profile") {
     const me = await findAccount(token);

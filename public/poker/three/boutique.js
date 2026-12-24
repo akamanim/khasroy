@@ -1,16 +1,8 @@
 import * as T from './three.js'
 import {batch} from './batch.js'
 
-// Stable catalog IDs also identify items in accounts. The server sets the price.
-const catalog=[
- ['Лаунж', ['Эспрессо','Кола со льдом','Матча','Лимонад','Чайник','Сигара'],[500,750,1000,1250,1500,2000]],
- ['Талисманы', ['Пара костей','Подкова','Лотос','Семёрка','Кот удачи','Золотой кои'],[750,1000,1250,1500,2000,3000]],
- ['Коллекция', ['Фотоаппарат','Часы','Граммофон','Ретро-ТВ','Болид','Ракета'],[1000,1500,2000,2500,3000,4000]],
- ['Престиж', ['Изумруд','Слитки','Корона','Король','Кубок','Золотой лев'],[2000,2500,3500,5000,7500,10000]]
-]
-export const items=catalog.flatMap(([group,names,prices],row)=>names.map((name,col)=>({
- id:1+row*6+col,name,group,price:prices[col],position:col*20+'% '+row*100/3+'%'
-})))
+import {items} from '../catalog.js'
+export {items}
 
 const cache=new Map()
 const PI=Math.PI, tau=2*PI, {cos,sin}=Math

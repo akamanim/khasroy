@@ -15,7 +15,7 @@ type Doc={code:string, listed:boolean, rev:number, state:Room}
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>alphabet[b%32]).join('')
 const member=(me:Account,now:number,stack:number):Member=>({
-  id:me.id,name:me.name,avatar:me.avatar,color:me.color,item:me.item??0,peekAt:0,stack,bot:false,seen:now
+  id:me.id,name:me.name,avatar:me.avatar,color:me.color,item:me.item??0,skin:me.skin??0,peekAt:0,stack,bot:false,seen:now
 })
 const cutoff=(now:number,hrs=12)=>new Date(now-hrs*3600_000).toISOString()
 const handsOff=(g:Game|null)=>!g||g.phase==='end'
@@ -29,7 +29,7 @@ function nameTaken(room:Room,id:string,name:string){
 function bot(room:Room):Member{
   const available=names.map((_,i)=>i).filter(i=>!room.members.some(p=>p.avatar===i)&&!nameTaken(room,'',names[i]))
   const a=available[crypto.getRandomValues(new Uint8Array(1))[0]%available.length]
-  return {id:'b'+crypto.randomUUID(),name:names[a],avatar:a,color:0,item:0,peekAt:0,bot:true,stack:room.buyin||5000,seen:0}
+  return {id:'b'+crypto.randomUUID(),name:names[a],avatar:a,color:0,item:0,skin:0,peekAt:0,bot:true,stack:room.buyin||5000,seen:0}
 }
 function summary(row:Doc,me:Account){
   const s=row.state, self=s.members.find(p=>p.id===me.id)
@@ -44,9 +44,9 @@ function visible(row:Doc,me:Account,now:number,balance=me.balance){
   const {members,game,chat,serial}=row.state
   return {code:row.code,listed:row.listed,rev:row.rev,now,serial,host:members.find(p=>!p.bot)?.id,
     ...options(row.state),balance,
-    members:members.map(({id,avatar,bot,name,color,stack,seen,item,peekAt})=>({
+    members:members.map(({id,avatar,bot,name,color,stack,seen,item,skin,peekAt})=>({
       id,avatar,bot,name,color,stack:game?.players.find(p=>p.id===id)?.stack??stack,
-      item:item??0,peekAt:peekAt??0,online:bot||seen>now-36_000
+      item:item??0,skin:skin??0,peekAt:peekAt??0,online:bot||seen>now-36_000
     })),
     chat,game:game?view(game,me.id):null}
 }
@@ -175,8 +175,8 @@ export async function roomOp(op:string,b:Record<string,unknown>,me:Account){
     if(!self&&op!=='join')throw new Fail('Вы вышли из комнаты. Откройте приглашение ещё раз.',403)
     const seat=state.game?.players.find(p=>p.id===me.id)
     const name=self&&nameTaken(state,me.id,me.name)?self.name:me.name
-    const profile={name,avatar:me.avatar,color:me.color,item:me.item??0}
-    if(self&&(self.seen<now-16000||self.name!==name||self.avatar!==me.avatar||self.color!==me.color||self.item!==profile.item)){
+    const profile={name,avatar:me.avatar,color:me.color,item:me.item??0,skin:me.skin??0}
+    if(self&&(self.seen<now-16000||self.name!==name||self.avatar!==me.avatar||self.color!==me.color||self.item!==profile.item||self.skin!==profile.skin)){
       Object.assign(self,{seen:now,...profile})
       if(seat)Object.assign(seat,profile)
       change=true
