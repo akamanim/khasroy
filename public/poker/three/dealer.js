@@ -1,0 +1,217 @@
+import * as T from './three.js'
+import {dealerModel} from './dealer-model.js'
+import {dealerDeck,release,muck} from './deck.js'
+import {card} from './props.js'
+import {clamp,point,contact} from './loft.js'
+
+const {PI,sin}=Math
+const unit=x=>clamp(x,0,1)
+const smooth=x=>{x=unit(x);return x*x*(3-2*x)}
+const mix=(a,b,t)=>a+(b-a)*t
+const closest=(a,b)=>a+Math.atan2(sin(b-a),Math.cos(b-a))
+
+// The shoe is a visual copy only. A pocket never acquires a face texture,
+// even when the owner peeks, turns the camera, folds or wins at showdown.
+function piece(parent,pos,index,code){
+ const mesh=new T.Group(),back=card()
+ mesh.name=code?'Community':'Pocket back'
+ mesh.add(back)
+ if(code){
+  const face=card(code)
+  face.rotation.z=PI
+  mesh.add(face)
+ }
+ parent.add(mesh)
+ const shadow=contact(parent,0,.003,0,.29,.38,.34)
+ const target=point(0,0,0)
+ function draw(p,yaw,width,flip=0,tilt=0,stretch=1){
+  mesh.visible=true
+  mesh.position.copy(p)
+  mesh.rotation.set(tilt,yaw,flip,'YXZ')
+  mesh.scale.set(width/.18,1,stretch*width/.18)
+  shadow.position.set(p.x+.05*p.y,.003,p.z-.09*p.y)
+  shadow.rotation.z=yaw
+  shadow.scale.set(width*1.45,width*1.93*stretch,1)
+  shadow.material.opacity=.39/(1+9*p.y)
+  shadow.visible=true
+ }
+ function hide(){mesh.visible=shadow.visible=false}
+ function drop(){mesh.removeFromParent();shadow.removeFromParent();shadow.material.dispose()}
+ hide()
+ return {pos,index,mesh,target,draw,hide,drop,board:!!code,fold:null}
+}
+
+export function dealerTable(scene,sound=()=>{}){
+ const lia=dealerModel(),deck=dealerDeck(),root=new T.Group(),cards=new T.Group()
+ root.name='Lia'
+ root.add(lia.root,deck.root)
+ scene.add(root,cards)
+ contact(root,0,-.894,.05,1.65,1.7,.96)
+ contact(root,0,.001,.64,.93,.52,.45)
+ const from=point(...release),collect=point(...muck),temp=point(0,0,0)
+ let mobile=false,width=.18,chairs,round,old=[],live=[],lastFrame=-1
+ function layout(seats,narrow){
+  chairs=seats;mobile=narrow;width=narrow?.154:.18
+  const z=root.position.z=-(narrow?2.64:1.38)-.38
+  from.z=z+release[2];collect.z=z+muck[2]
+  for(const c of [...old,...live])locate(c)
+ }
+ function locate(c){
+  const i=c.index
+  if(c.board){
+   c.target.set((i-2)*(mobile?.392:.342),.012,.003)
+   c.yaw=PI // by the time it lands it has turned over
+   c.width=mobile?.371:.32;c.stretch=mobile?1.21:1.16
+  }else{
+   const s=chairs[c.pos]
+   c.target.copy(s.point((i?1:-1)*.059,.006+i*.004,.842))
+   c.yaw=s.yaw+(i?-.12:.14)+(c.pos===0?PI:0)
+   c.width=width;c.stretch=1
+  }
+  c.look=clamp(c.target.x*.76,-1,1)
+  if(c.fold!=null){
+   const k=c.fold.order
+   c.discard=point(-.48-.012*(k%3),.006+.0026*k,root.position.z+.77+.014*(k%2))
+  }
+ }
+ function add(pos,i,code,start,period,first,last){
+  const c=piece(cards,pos,i,code)
+  c.start=start;c.period=period;c.first=first;c.last=last
+  c.release=start+period*.5
+  c.land=c.release+(code?.45:.38)*(round.online?.82:1)
+  locate(c);live.push(c)
+  round.until=Math.max(round.until,c.land)
+ }
+ function discardOld(){for(const c of old)c.drop();old=[]}
+ function skip(){
+  discardOld()
+  if(!round)return
+  round.sweep=round.shuffle=round.until=-Infinity
+  round.opening=false
+  for(const c of live){
+   c.start=c.release=c.land=-Infinity
+   if(c.fold)c.fold.time=-Infinity
+  }
+ }
+ function sync({key,game:g,players,online=false,room},time){
+  if(!g){
+   discardOld();for(const c of live)c.drop()
+   live=[];round=null;return
+  }
+  const fresh=key!==round?.key
+  // Reconnecting in the middle of a hand should show the current table instantly.
+  const ongoing=fresh&&online&&(g.phase!=='preflop'||g.event&&round?.room!==room)
+  if(fresh){
+   discardOld()
+   if(round?.room===room&&!ongoing)old=live
+   else for(const c of live)c.drop()
+   live=[]
+   const sweep=old.length?(online?.74:1.12):0,shuffle=online?1.05:1.94
+   round={key,room,online,start:time,sweep,shuffle,until:time,opening:true,board:0,folds:0,played:new Set()}
+   const n=players.length,pitch=online?.116:.199
+   for(let k=0;k<2*n;k++){
+    const p=players[((g.dealer||0)+1+k)%n]
+    add(p.pos,Math.floor(k/n),'',time+sweep+shuffle+k*pitch,pitch,k===0,k===2*n-1)
+   }
+   round.pockets=round.until
+  }
+  if(!fresh&&round.opening&&online&&g.phase!=='preflop')skip()
+  for(const c of live)if(!c.board){
+   const owner=players.find(p=>p.pos===c.pos)
+   c.id=owner?.id
+   if(!c.fold&&(!owner||owner.folded)){
+    c.fold={time:fresh?-Infinity:Math.max(c.land,time)+.1+c.index*.058,order:round.folds++}
+    locate(c)
+   }
+  }
+  if(g.board.length>round.board){
+   const at=Math.max(time,round.until)+(fresh?.09:.02)
+   const interval=fresh?.183:.143
+   for(let i=round.board;i<g.board.length;i++){
+    add(null,i,g.board[i],at+interval*(i-round.board),interval,i===round.board,i===g.board.length-1)
+   }
+   round.board=g.board.length
+  }
+  if(ongoing||fresh&&g.phase==='end')skip()
+ }
+ function foldPose(c,t){
+  const u=unit((t-c.fold.time)/.59),v=1-(1-u)**2
+  temp.lerpVectors(c.target,c.discard,v)
+  temp.y+=.009*sin(PI*v)
+  const turn=closest(c.yaw,.11*sin(c.fold.order*5))+.5*(c.pos%2?1:-1)*sin(PI*v)
+  c.draw(temp,mix(c.yaw,turn,v),width)
+ }
+ function gather(c,i,u){
+  const k=smooth((u-.12*i/old.length)/.435),face=c.board?1-smooth(k*2.2):0
+  const base=c.discard||c.target
+  temp.lerpVectors(base,collect,k)
+  temp.x+=sin(PI*k)*base.x*.095
+  temp.y=mix(base.y,.005+i*.0026,k)+.037*sin(PI*k)+.19*sin(PI*face)
+  const a=c.fold?.order!=null?.11*sin(c.fold.order*5):c.yaw
+  c.draw(temp,mix(a,closest(a,0),k),mix(c.width,width,smooth(k*1.8)),face*PI,0,1+(c.stretch-1)*face)
+ }
+ function fly(c,t){
+  const u=unit((t-c.release)/(c.land-c.release))
+  // Airborne until contact, then friction slows the final few centimetres.
+  const v=1-(1-u)**1.58,arc=sin(PI*u)
+  temp.lerpVectors(from,c.target,v)
+  temp.x+=arc*(c.look*.096+.023*sin(c.index*2+c.pos))
+  const lift=c.board?.241:.061
+  temp.y=mix(from.y,c.target.y,u*u)+arc*lift
+  const spin=(c.look<0?-1:1)*PI*2
+  const yaw=mix(-.18,closest(-.18,c.yaw)+(c.board?0:spin),v)
+  const face=c.board?smooth((u-.22)/.65):0
+  c.draw(temp,yaw,mix(width,c.width,smooth(u)),face*PI+arc*.117,-.14*arc,1+(c.stretch-1)*v)
+ }
+ function frame({time,dt,users,reduced,look:idleLook,talk}){
+  if(reduced&&round)skip()
+  let mode='idle',u=0,look=idleLook,first=false,last=false,remaining=52,close=0
+  const age=round?time-round.start:0
+  if(round&&age<round.sweep+round.shuffle){
+   if(age<round.sweep){
+    mode='gather';u=unit(age/round.sweep);look=-.16
+    remaining-=old.length
+    if(u<.57)old.forEach((c,i)=>gather(c,i,u))
+    else for(const c of old)c.hide()
+   }else{
+    mode='shuffle';u=unit((age-round.sweep)/round.shuffle);look=0
+    if(!round.online)close=smooth((age-round.sweep*.54)/.43)*(1-smooth((u-.72)/.28))
+   }
+  }
+  if(round&&old.length&&age>=round.sweep)discardOld()
+  if(round&&!reduced){
+   const cue=(key,start,level)=>{
+    if(time<start||round.played.has(key))return
+    round.played.add(key)
+    if(time-start<.27)sound(key,0,level)
+   }
+   if(round.sweep>0&&round.opening)cue('gather',round.start,.29)
+   if(round.opening)cue('shuffle',round.start+round.sweep+.04,.24)
+   let flick=false
+   for(const c of live)if(c.release>lastFrame&&c.release<=time&&time-c.release<.14)flick=true
+   if(flick)sound('flick',0,.24)
+  }
+  for(const c of live){
+   if(time>=c.start&&time<c.start+c.period){
+    mode='deal';u=unit((time-c.start)/c.period)
+    look=c.look;first=c.first;last=c.last
+   }
+   if(time<c.release){c.hide();continue}
+   remaining--
+   if(time<c.land){fly(c,time);continue}
+   if(c.fold&&time>=c.fold.time){foldPose(c,time);continue}
+   const peek=time-(users.get(c.id)?.peek??-20)
+   const rise=c.board||reduced?0:smooth((peek-.29)/.29)*smooth((1.92-peek)/.38)
+   temp.copy(c.target);temp.y+=rise*.044
+   c.draw(temp,c.yaw,c.width,c.board?PI:0,.34*rise,c.stretch)
+  }
+  if(round&&time>=round.until)round.opening=false
+  const t=reduced?1:time
+  const {right,left}=deck.update({time:t,mode,u,look,remaining,mobile,first,last})
+  lia.update({time:t,dt,mode,look,right,left,talk:reduced?0:talk})
+  lastFrame=time
+  return {mode,close}
+ }
+ return {root,layout,sync,frame,skip,get opening(){return !!round?.opening},
+  get pockets(){return round?.pockets??0},get until(){return round?.until??0}}
+}

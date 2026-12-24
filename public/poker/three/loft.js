@@ -37,7 +37,7 @@ export function lighting(scene){
 export function seats(mobile){
  // Positions measured along ellipse normals, not radii, to keep the elbows on the rail.
  const rx=mobile?1.32:2.24,rz=mobile?2.64:1.38
- const angles=mobile?[-26,-71,-120,180,120,71]:[-31,-81,-140,180,137,78]
+ const angles=mobile?[-30,-69,-134,134,69,30]:[-31,-83,-141,141,83,31]
  return angles.map((angle,i)=>{
   const a=angle*PI/180,x=rx*Math.sin(a),z=rz*Math.cos(a)
   const yaw=Math.atan2(-x/(rx*rx),-z/(rz*rz))

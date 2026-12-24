@@ -57,7 +57,7 @@ function draw(transition=true){
 function localView(){
  const old=S.game
  S.game=view(local,S.me.id)
- announce(old,S.game,S.me.id)
+ announce(old,S.game,S.me.id,!!S.stage)
  draw()
 }
 export const names=['Арсен','Мэй','Ричард','Джеймс','Эва','Данте','Кай','Омар','Лейла','Леон','Зара','Виктор','Софи','Амир','Наоми','Ника']
@@ -117,8 +117,8 @@ function apply(data){
  }
  S.room=data;S.game=data.game;S.chat=data.chat
  const g=data.game
- if(S.key?.startsWith(data.code+'-'))announce(prev,g,S.me.id)
- else if(g)fx('deal')
+ if(S.key?.startsWith(data.code+'-'))announce(prev,g,S.me.id,!!S.stage,true)
+ else if(g&&!S.stage)fx('deal')
  draw()
 }
 function disconnect(){
@@ -192,6 +192,7 @@ async function poll(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.room)poll()})
 export async function act(action,amount){
+ if(action!=='deal')S.stage?.finishDeal()
  if(S.room)return send(action==='deal'?'deal':'act',{action,amount})
  if(action==='deal'){
    pausedAt=0
@@ -235,6 +236,7 @@ export function peek(){
  if(S.peek)return cover()
  const p=S.game?.players?.find(p=>p.id===S.me.id)
  if(!p?.cards?.length)return
+ S.stage?.finishDeal()
  if(S.game.phase!=='end')startClock()
  S.peek=true;S.known=true
  pocket(S,p,S.key)
@@ -259,7 +261,7 @@ function updateClock(){
 }
 setInterval(()=>{
  if(local&&local.phase!=='end'){
-  const hold=document.hidden||$('sheet').open||$('chat').open
+  const hold=S.stage?.dealing||document.hidden||$('sheet').open||$('chat').open
   if(hold){if(!pausedAt)pausedAt=Date.now()}
   else{
    if(pausedAt&&(!S.firstPeek||S.known||local.players[local.turn]?.bot))startClock()

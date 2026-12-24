@@ -102,7 +102,10 @@ function cardGeometry(){
  for(let i=1;i<=20;i++){
   const x=p[i*3],z=p[i*3+2]
   p.push(x,1,z,x,0,z)
-  uv.push(.008,.008,.008,.008)
+  // Sample a narrow strip of the ivory border. Constant UVs yield
+  // undefined anisotropic gradients on the thick sides of the deck.
+  const t=.12+(i-1)*.036
+  uv.push(.006,t,.022,t)
   const j=b+(i-1)*2,k=b+(i%20)*2
   idx.push(j,k,j+1,j+1,k,k+1)
  }

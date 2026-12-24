@@ -99,7 +99,7 @@ export function paint(scene){
     (playing&&pos!==0&&!p.folded?'<div class="pocket">'+pair([])+'</div>':'')+
     '<div class="nameplate">'+(pos===0?'<span class="heroFace">'+portrait(p.avatar,p.color)+'</span>':'')+
     '<span class="who">'+plaque+'</span>'+(active?'<div class="timebar"></div>':'')+'</div>'+
-    (idx===g?.dealer?'<span class="dealer" title="Дилер">D</span>':'')+
+    (idx===g?.dealer?'<span class="dealer" title="Позиция баттона">D</span>':'')+
     (status?'<div class="last">'+esc(status)+'</div>':'')+
     '</div>'
   if(p.bet&&!handDone)tokens+='<div class="wager w'+pos+'">'+chip(p.bet>=100?'blue':'red',Math.min(5,Math.ceil(p.bet/40)))+'<b>'+num(p.bet)+'</b></div>'

@@ -90,22 +90,23 @@ function eyesMap(pigment){
 }
 
 export function face(index,skinHex){
- const i=index&15, woman=[1,4,8,10,12,14,15].includes(i), old=i===2||i===7||i===11
+ const dealer=index===16
+ const i=dealer?16:index&15, woman=dealer||[1,4,8,10,12,14,15].includes(i), old=i===2||i===7||i===11
  const root=new T.Group(),model=new T.Group()
  model.scale.setScalar(.001);root.add(model)
  const fixed=sculpt(),jewels=sculpt()
  const skin=color(skinHex)
- const lip=color([0x96554b,0x92243c,0xa56256,0x773e35,0xb23743,0x764436,0xbc685f,0x93513d,0x982e3c,0xab5b4d,0x9e3846,0x9b584c,0xc04355,0x884836,0x9b3250,0xad2b41][i])
- const hair=color([0x241b1a,0x291c22,0xa3978b,0x24191a,0x923c21,0x211a1a,0xc5bbb0,0x403739,0x251a22,0x855331,0x35201d,0x884222,0xd29654,0x211a1f,0x2b1f3b,0x63302b][i])
- const eyebrow=color([0x291c1b,0x332027,0x51413c,0x22171b,0x6c3021,0x201619,0x493532,0x302024,0x382129,0x653e26,0x2b181a,0x71351c,0x81462d,0x27181c,0x30192e,0x642a26][i])
+ const lip=color([0x96554b,0x92243c,0xa56256,0x773e35,0xb23743,0x764436,0xbc685f,0x93513d,0x982e3c,0xab5b4d,0x9e3846,0x9b584c,0xc04355,0x884836,0x9b3250,0xad2b41,0xa32a45][i])
+ const hair=color([0x241b1a,0x291c22,0xa3978b,0x24191a,0x923c21,0x211a1a,0xc5bbb0,0x403739,0x251a22,0x855331,0x35201d,0x884222,0xd29654,0x211a1f,0x2b1f3b,0x63302b,0x502626][i])
+ const eyebrow=color([0x291c1b,0x332027,0x51413c,0x22171b,0x6c3021,0x201619,0x493532,0x302024,0x382129,0x653e26,0x2b181a,0x71351c,0x81462d,0x27181c,0x30192e,0x642a26,0x451f23][i])
  const black=color(0x1c1218),gold=color(0xe9b257),silver=color(0xeaf8ff)
  const blush=tone(skin,color(0xb7393f),woman?.33:.22)
- const jaw=[1.012,.887,1.024,1,.889,1.035,.94,1.008,.868,.98,.942,1.044,.89,.973,.918,.874][i]
- const wide=[1,.979,.99,.992,.985,1.026,.97,1.01,.96,.975,1.015,1.012,.984,1.018,.969,.984][i]
- const nose=[1,.83,1.03,1.16,.82,1.03,.9,1.02,.85,.915,1.104,1.01,.824,.996,.823,.829][i]
- const eyeX=[79,79,78,80,81,79,79,80,77,78,80,77,78,80,81,79][i]
- const eyeY=[266,261,271,264,264,269,265,266,262,267,264,270,263,267,258,263][i]
- const lightBrow=[1,4,6,8,12,14,15].includes(i)
+ const jaw=[1.012,.887,1.024,1,.889,1.035,.94,1.008,.868,.98,.942,1.044,.89,.973,.918,.874,.89][i]
+ const wide=[1,.979,.99,.992,.985,1.026,.97,1.01,.96,.975,1.015,1.012,.984,1.018,.969,.984,.97][i]
+ const nose=[1,.83,1.03,1.16,.82,1.03,.9,1.02,.85,.915,1.104,1.01,.824,.996,.823,.829,.828][i]
+ const eyeX=[79,79,78,80,81,79,79,80,77,78,80,77,78,80,81,79,78][i]
+ const eyeY=[266,261,271,264,264,269,265,266,262,267,264,270,263,267,258,263,265][i]
+ const lightBrow=dealer||[1,4,6,8,12,14,15].includes(i)
  const hasBeard=[0,2,3,5,7,9,11,13].includes(i)
  const stubble=i===0||i===9
  // Height, width, depth at the centre of the face, depth of the occiput.
@@ -150,7 +151,14 @@ export function face(index,skinHex){
   fixed.oval(tint(skin,.92),s*185,214,0,36,58,23,-s*.24)
   fixed.oval(tint(blush,.68),s*191,216,15,20,35,12,-s*.2,10,5)
   fixed.oval(blush,s*180,207,25,11,26,6,-s*.15,8,4)
-  if(woman||i===6&&s===1){
+  if(dealer){
+   // Matching emerald drops with a small pear-cut stone in a gold cage.
+   jewels.oval(gold,s*198,176,21,11,11,10,0,8,6)
+   jewels.oval(silver,s*198,176,29,6,6,5,0,8,5)
+   jewels.sweep(gold,[[s*198,173,20,3],[s*198,159,27,3],[s*196,143,31,3]],1,6,4)
+   jewels.oval(gold,s*196,132,31,14,22,11,0,10,6)
+   jewels.oval(color(0x19b593),s*196,130,35,11.7,17,11,0,9,6)
+  }else if(woman||i===6&&s===1){
    jewels.oval(gold,s*185,167,i===6?19:73,9,9,9,0,8,5)
    if([4,8,12,15].includes(i)){
     jewels.oval(i===8?color(0x20e6ba):i===15?color(0xd0384c):silver,s*185,143,75,11,17,11,0,10,7)
@@ -186,7 +194,7 @@ export function face(index,skinHex){
  if(i===8||i===14)fixed.oval(eyebrow,-112,194,depth(-112,194)+2,3.7,3.2,3,0,7,4)
  // A continuous hair shell carries separate, individually tapered locks.
  // The hairline is defined in azimuth so temples and nape wrap around.
- const line=[390,396,407,380,395,383,390,401,394,387,382,407,387,399,375,401][i]
+ const line=[390,396,407,380,395,383,390,401,394,387,382,407,387,399,375,401,394][i]
  const hairline=a=>{
   const t=Math.acos(clamp(cos(a),-1,1))
   const temple=line+(i===0?-11:14)*min(t,.63)+7*sin(5*a+i)
@@ -195,7 +203,7 @@ export function face(index,skinHex){
   return 268-110*clamp((t-1.46)/.85)
  }
  const cap=tint(hair,i===6?.52:i===2?.76:.82)
- const crown=[34,28,32,20,39,17,34,18,28,23,38,24,33,29,24,39][i]
+ const crown=[34,28,32,20,39,17,34,18,28,23,38,24,33,29,24,39,31][i]
  fixed.grid(46,13,(u,v,k,j)=>{
   const a=u*tau+PI,base=hairline(a),yy=base+(494-base)*v
   const [w,f,b]=profile(yy),x=w*sin(a),front=cos(a)>=0
@@ -206,7 +214,54 @@ export function face(index,skinHex){
   return [x+sin(a)*thick*(1-v*v),yy+v*v*crown+(i===3?l*v:0),z+cos(a)*thick*(1-v*v),c]
  })
  const lock=(pts,b=1,d=.68,n=8,steps=0)=>fixed.sweep(tint(hair,b),pts,d,n,steps,.42)
- if(i===8||i===13){
+ if(dealer){
+  // French roll gathered behind the crown. Crossing bands taper into its base.
+  fixed.oval(hair,0,471,-139,137,98,119,.09,18,12)
+  for(let k=0;k<12;k++){
+   const a=k*tau/12
+   lock(Array.from({length:9},(_,j)=>{
+    const b=PI*j/8, r=sin(b), w=a+b*1.16
+    return [sin(w)*133*r,471-98*cos(b)+10*sin(w)*r,-139+113*r*cos(w),3+29*r]
+   }),.89+.16*(k%4),.81,8,14)
+  }
+  // Low, asymmetrical side part and soft rolled sides, swept up from the nape.
+  for(let s of [-1,1]){
+   for(let k=0;k<5;k++){
+    const q=15*k
+    lock([[s*170,273+q*1.19,14-q,3],[s*188,266+q*1.49,-37-q*.39,20],
+     [s*159,266+q*1.54,-124,24],[s*114,281+q*1.38,-177,25],
+     [s*56,313+q*1.21,-209,24],[-s*17,354+q*1.04,-191,6]],.89+.14*(k%3),.82)
+   }
+   lock([[s*142,372,63,2],[s*166,322,84,14],[s*166,263,80,12],
+    [s*156,212,93,8],[s*166,163,97,5],[s*152,119,112,1]],1.5,.71,7,13)
+  }
+  for(let k=0;k<5;k++){
+   const q=15*k
+   lock([[64,406,107-q,3],[32,451+q*.58,142-q,35],[-54,429+q*1.05,159-q,45],
+    [-126,390+q*1.13,133-q*.62,39],[-169,334+q*1.12,82-q*.55,31],
+    [-182,301+q*1.31,21-q*.81,24],[-183,308+q*1.46,-48-q*.88,23],
+    [-131,377+q*.91,-131-q*.43,19],[-63,432,-163,4]],1+.14*(k%3),.7,8,19)
+   lock([[67,410,118-q,5],[104,437+q*.58,125-q,33],[159,382+q*.81,89-q,37],
+    [181,312+q*1.21,31-q*.73,24],[180,320+q*1.38,-62-q*.9,24],
+    [130,387+q*.83,-142-q*.39,21],[72,441,-151,4]],.98+.15*(k%3),.72,8,14)
+  }
+  for(let k=0;k<6;k++){
+   const a=(k-2.5)
+   lock([[29*a,183+7*a*a,-174+9*a*a,3],[32*a,237,-201+8*a*a,21],
+    [28*a,290,-219+6*a*a,24],[19*a+16,365,-216+4*a*a,21],
+    [15*a+37,423,-190+2*a*a,4]],.98+.12*(k%3),.72)
+  }
+  lock([[62,423,152,1],[13,417,184,12],[-37,391,182,15],[-93,365,164,14],
+   [-133,337,136,11],[-149,291,117,4],[-142,265,119,1]],1.51,.66,7,14)
+  lock([[-76,382,161,2],[-125,341,144,7],[-155,290,111,8],[-151,240,110,4],[-147,223,114,1]],1.7)
+  // A fan of gold hair pins with marble tips.
+  for(let k=0;k<3;k++){
+   const x=169-19*k,y=408+27*k
+   jewels.sweep(gold,[[122,382,-70,3],[x,y,-76,4],[x+8,y+13,-79,2]],1,6,4)
+   jewels.oval(gold,x+7,y+12,-79,12,12,12,0,8,5)
+   jewels.oval(k===1?color(0x1fad95):silver,x+13,y+16,-76,9,9,9,0,8,6)
+  }
+ }else if(i===8||i===13){
   // Sculpted braided knot, satin temples and displaced crown part.
   const height=i===8?486:432,back=i===8?-109:-176
   fixed.oval(hair,0,height,back,119,94,98,.06,16,10)
@@ -488,13 +543,13 @@ export function face(index,skinHex){
   }
  }
 
- const iris=[0x875326,0x724124,0x46899f,0x704529,0x4a997d,0x704539,0x617d8a,0x704829,0x667351,0x628ca0,0x905731,0x517964,0x549fbb,0x864a20,0x704472,0x548f76][i]
- const eyeW=[49,52,49,51,53,50,50,49,51,49,52,49,52,50,51,53][i]
- const browRight=[0,6,5,1,-5,2,0,-2,-3,6,-4,3,2,-4,7,-3][i]
+ const iris=[0x875326,0x724124,0x46899f,0x704529,0x4a997d,0x704539,0x617d8a,0x704829,0x667351,0x628ca0,0x905731,0x517964,0x549fbb,0x864a20,0x704472,0x548f76,0x47968c][i]
+ const eyeW=[49,52,49,51,53,50,50,49,51,49,52,49,52,50,51,53,51][i]
+ const browRight=[0,6,5,1,-5,2,0,-2,-3,6,-4,3,2,-4,7,-3,4][i]
  let blink=0,smile=0,surprise=0,frown=0,lookX=0,lookY=0,talk=0
  const eyeBase=(u)=>eyeY+(u-.5)*(woman?11:5)-3*u*u
  const eyeOuter=(u)=>pow(max(0,sin(PI*u)),.76)
- const eyeHigh=u=>eyeBase(u)+eyeOuter(u)*(1-blink)*((i===1||i===14?23:woman?27:24)+11*surprise-8*frown-7*smile)
+ const eyeHigh=u=>eyeBase(u)+eyeOuter(u)*(1-blink)*((i===1||i===14?23:dealer?25:woman?27:24)+11*surprise-8*frown-7*smile)
  const eyeLow=u=>eyeBase(u)-eyeOuter(u)*(1-blink)*((woman?19:17)+5*surprise-6*smile)
  function eyeDepth(x,y,u){
   return depth(x,y)+3.7+9.6*eyeOuter(u)
@@ -520,7 +575,7 @@ export function face(index,skinHex){
  const mouthGap=color(0x381821),shadow=tint(blush,.7)
  const lowerLip=tint(lip,1.12),topLip=tint(lip,.84)
  const mustache=i===2?color(0x71645b):i===7?color(0x34282a):stubble?tone(eyebrow,skin,.15):eyebrow
- const lipW=[64,59,63,64,62,65,59,61,59,63,65,63,60,62,59,64][i]
+ const lipW=[64,59,63,64,62,65,59,61,59,63,65,63,60,62,59,64,61][i]
  const gap=u=>pow(max(0,1-u*u),1.1)*(2.3+max(0,smile-.25)*23+surprise*24+talk*22)
  const width=()=>lipW+smile*12-surprise*25-talk*7
  const mouthLine=u=>104+(smile*21-frown*19+5)*u*u+u*(i===4||i===9?3:i===0||i===14?-3:0)-1.3*exp(-u*u*24)
@@ -556,7 +611,7 @@ export function face(index,skinHex){
     if(s<0)u=1-u
     const x=s*(eyeX+(u-.49)*117)
     const y=eyeY+(woman?50:45)+surprise*20-frown*13*(1-u*1.4)+s*browRight*.5
-      +(woman?16:11)*sin((u-.12)*PI*1.14)+(v-.5)*(lightBrow?13:18)*(.64+.52*sin(u*PI*1.3))-(u**3)*5
+      +(woman?16:11)*sin((u-.12)*PI*1.14)+(dealer?14*(1-u)**2:0)+(v-.5)*(lightBrow?13:18)*(.64+.52*sin(u*PI*1.3))-(u**3)*5
     p.setXYZ(j,x,y,depth(x,y)+4+3*sin(v*PI));c.setXYZ(j,eyebrow.r,eyebrow.g,eyebrow.b)
    })
    if(hasBeard)add(12,2,(p,c,uv,j,u,v)=>{

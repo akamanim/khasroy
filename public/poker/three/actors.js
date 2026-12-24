@@ -81,7 +81,7 @@ function studio(){
  return {mesh,orb,line,rod}
 }
 
-function seat(g,index,{mesh,orb,line,rod}){
+function seat(g,index,{mesh,orb,line,rod},rise=0){
  const navy=0x171c2b, velvet=0x28334b, edge=0x594129
  // Curved leather club chair. Low enough to see the shoulders in reverse view.
  const back=[[-.27,.402,.07,-.264,.142],[-.15,.443,.081,-.28,.14],
@@ -113,7 +113,7 @@ function seat(g,index,{mesh,orb,line,rod}){
  mesh(g,loft([[-.426,.32,.294,.02],[-.398,.418,.35,.02],[-.333,.416,.351,.02],[-.304,.368,.32,.02],[-.289,.24,.22,.02]],16),velvet)
  // Bell-shaped ebony base. Aged brass only catches the light at the edges.
  const bronze=0xa27240
- const turn=(rows,c,metal=false,n=18)=>mesh(g,loft(rows.map(([y,r])=>[y,r,r]),n),c,metal)
+ const turn=(rows,c,metal=false,n=18)=>mesh(g,loft(rows.map(([y,r])=>[y<-.6?y-rise:y,r,r]),n),c,metal)
  turn([[-.896,.312],[-.885,.35],[-.857,.348],[-.844,.332],[-.83,.301],
        [-.804,.174],[-.785,.112],[-.737,.083],[-.514,.072],[-.461,.117],[-.402,.244]],0x171a24,true,22)
  turn([[-.864,.35],[-.854,.35],[-.849,.346]],bronze,true,22)
@@ -127,7 +127,7 @@ function seat(g,index,{mesh,orb,line,rod}){
   line(g,gold,[[s*.454,-.092,-.067],[s*.46,-.091,.08],[s*.454,-.092,.205]],.006,true,4)
  }
 }
-function legs(g,index,suit,{rod,orb}){
+function legs(g,index,suit,{rod,orb},rise=0){
  const side=[1,1,-1,-1,-1,-1,1,1,-1,1,-1,1,-1,-1,1,1][index]
  const pants=[1,3,4,6,7,9,10,12,14].includes(index)?ink:tint(suit,.65)
  const spread=[.186,.069,.112,.237,.067,.216,.198,.094,.085,.127,.094,.221,.074,.206,.126,.093][index]
@@ -135,29 +135,16 @@ function legs(g,index,suit,{rod,orb}){
   const knee=s*spread+([1,4,7,8,10,12,15].includes(index)?side*.136:0)
   const foot=knee+(s===side?.068:-.082)
   const end=s===side?.626:.471
-  rod(g,pants,[s*.129,-.222,.039],[knee,-.192,.498],.132,.089)
-  orb(g,pants,knee,-.193,.493,.097,.094,.101)
-  rod(g,pants,[knee,-.195,.486],[foot,-.756,end],.089,.067)
-  orb(g,0x201d24,foot,-.81,end+.053,.081,.072,.162)
-  orb(g,0x100e16,foot,-.866,end+.061,.083,.026,.166)
-  rod(g,0x372c2f,[foot,-.807,end],[foot,-.742,end],.063,.057)
+  rod(g,pants,[s*.129,-.222,.039],[knee,-.192-rise*.5,.498],.132,.089)
+  orb(g,pants,knee,-.193-rise*.5,.493,.097,.094,.101)
+  rod(g,pants,[knee,-.195-rise*.5,.486],[foot,-.756-rise,end],.089,.067)
+  orb(g,0x201d24,foot,-.81-rise,end+.053,.081,.072,.162)
+  orb(g,0x100e16,foot,-.866-rise,end+.061,.083,.026,.166)
+  rod(g,0x372c2f,[foot,-.807-rise,end],[foot,-.742-rise,end],.063,.057)
  }
 }
 
-function suitModel(g,i,suit,width,femme,tools){
- const {mesh,orb,line,rod}=tools,skinHex=skin[i]
- const accents=[6,9,12,14].includes(i)?steel:gold
- const lapel=i===5&&suit===neutral[5]?0x2a1e28:tint(suit,suit===colors[5]||suit===neutral[3]?.82:1.38)
- const inner=[0x15161f,0x261f35,white,ink,0xffe7c5,0x161420,ink,white,0x161f2c,white,0x212030,white,0x502432,0x221a26,0x100d22,white][i]
- const formal=[2,3,5,7,9,11].includes(i)
- const section=[
- [-.255,.225,.115,.025],[-.16,.278,.158,.018],[-.035,femme?.222:.26,.156,.016],
- [.098,femme?.212:.26,.168,.017],[.214,femme?.256:.304,femme?.211:.2,.025],
- [.305,femme?.273:.337,femme?.202:.19,.021],[.37,femme?.29:.352,.168,.012],
- [.403,femme?.297:.348,.147,.009],[.431,femme?.276:.307,.127,.005],
- [.452,.218,.114,.002],[.466,.155,.106,.005]
- ].map(([y,w,r,z])=>[y,w*width,r,z])
- mesh(g,loft(section,28),suit)
+function tailoring(g,section,{mesh,line}){
  const surface=(x,y,extra=0)=>{
   const j=section.findIndex(row=>row[0]>=y)
   const a=section[max(0,j-1)],b=section[j<0?section.length-1:j]
@@ -185,6 +172,24 @@ function suitModel(g,i,suit,width,femme,tools){
   }
   mesh(g,shape(pos,ix),c)
  }
+ return {surface,trim,panel}
+}
+
+function suitModel(g,i,suit,width,femme,tools){
+ const {mesh,orb,line,rod}=tools,skinHex=skin[i]
+ const accents=[6,9,12,14].includes(i)?steel:gold
+ const lapel=i===5&&suit===neutral[5]?0x2a1e28:tint(suit,suit===colors[5]||suit===neutral[3]?.82:1.38)
+ const inner=[0x15161f,0x261f35,white,ink,0xffe7c5,0x161420,ink,white,0x161f2c,white,0x212030,white,0x502432,0x221a26,0x100d22,white][i]
+ const formal=[2,3,5,7,9,11].includes(i)
+ const section=[
+ [-.255,.225,.115,.025],[-.16,.278,.158,.018],[-.035,femme?.222:.26,.156,.016],
+ [.098,femme?.212:.26,.168,.017],[.214,femme?.256:.304,femme?.211:.2,.025],
+ [.305,femme?.273:.337,femme?.202:.19,.021],[.37,femme?.29:.352,.168,.012],
+ [.403,femme?.297:.348,.147,.009],[.431,femme?.276:.307,.127,.005],
+ [.452,.218,.114,.002],[.466,.155,.106,.005]
+ ].map(([y,w,r,z])=>[y,w*width,r,z])
+ mesh(g,loft(section,28),suit)
+ const {surface,trim,panel}=tailoring(g,section,tools)
  const neck=femme?.092:[3,5].includes(i)?.126:.108
  mesh(g,loft([[.403,neck*1.17,.092,.011],[.452,neck*1.07,.102,.014],[.489,neck,.101,.023],[.538,neck*.96,.099,.029],[.642,neck*1.11,.099,.057]],18),skinHex)
  orb(g,skinHex,0,.568,.033,neck*.98,.113,.101,false,14,7)
@@ -306,6 +311,35 @@ function glove(root,s,i,bodyScale,{mesh,orb,line,rod}){
  return {hand,prox,tips,index,tip,thumb}
 }
 
+function sleeves(upper,lower,hand,s,size,shoulderX,armLength=.393*size){
+ const shoulder=point(),elbow=point(),direction=point(),bend=point()
+ const dir=point(),right=point(),up=point(),orient=new T.Matrix4()
+ function aim(target,from,to){
+  dir.subVectors(to,from)
+  const len=dir.length()
+  dir.normalize()
+  right.crossVectors(dir,abs(dir.y)>.99?X:Y).normalize()
+  up.crossVectors(right,dir)
+  target.position.copy(from)
+  target.scale.set(size,len/.38,size)
+  target.quaternion.setFromRotationMatrix(orient.makeBasis(right,dir,up))
+ }
+ return body=>{
+  // Analytic elbow solve on the plane of the sleeve. A soft pole at table
+  // height keeps both elbows out of the jacket and clear of the rail.
+  shoulder.set(s*shoulderX,.365,.016).applyMatrix4(body.matrix)
+  direction.subVectors(hand.position,shoulder)
+  const distance=direction.length()
+  direction.normalize()
+  bend.set(s*(.55+.3*(1-size)),-1,.20).addScaledVector(direction,-bend.dot(direction)).normalize()
+  const radius=sqrt(max(.0025,armLength*armLength-.25*distance*distance))
+  elbow.lerpVectors(shoulder,hand.position,.5).addScaledVector(bend,radius)
+  elbow.x=s*max(elbow.x*s,.318*size)
+  elbow.y=max(elbow.y,mix(.078,.099,smooth(.124,.313,elbow.z))*size)
+  aim(upper,shoulder,elbow);aim(lower,elbow,hand.position)
+ }
+}
+
 function arm(root,s,i,suit,size,shoulderX,t){
  const {mesh,orb,rod}=t
  const upper=child(root),lower=child(root)
@@ -329,18 +363,7 @@ function arm(root,s,i,suit,size,shoulderX,t){
   orb(lower,gold,-s*.037,.325,.051,.009,.009,.008,true,7,5)
  }
  batch(upper);batch(lower)
- const shoulder=point(),elbow=point(),direction=point(),bend=point()
- const dir=point(),right=point(),up=point(),orient=new T.Matrix4()
- function aim(target,from,to){
-  dir.subVectors(to,from)
-  const len=dir.length()
-  dir.normalize()
-  right.crossVectors(dir,abs(dir.y)>.99?X:Y).normalize()
-  up.crossVectors(right,dir)
-  target.position.copy(from)
-  target.scale.set(size,len/.38,size)
-  target.quaternion.setFromRotationMatrix(orient.makeBasis(right,dir,up))
- }
+ const solve=sleeves(upper,lower,hand,s,size,shoulderX)
  const pose=[]
  let pointer=0,pinch=0,sign=0
  return (body,goal,rate)=>{
@@ -358,19 +381,7 @@ function arm(root,s,i,suit,size,shoulderX,t){
   thumb.rotation.y=pinch*s
   thumb.rotation.x=pinch*.71+sign*.63
   thumb.rotation.z=sign*s*1.38
-  // Analytic elbow solve on the plane of the sleeve. A soft pole at table
-  // height keeps both elbows out of the jacket and clear of the rail.
-  shoulder.set(s*shoulderX,.365,.016).applyMatrix4(body.matrix)
-  direction.subVectors(hand.position,shoulder)
-  const distance=direction.length()
-  direction.normalize()
-  bend.set(s*(.55+.3*(1-size)),-1,.20).addScaledVector(direction,-bend.dot(direction)).normalize()
-  const armLength=.393*size
-  const radius=sqrt(max(.0025,armLength*armLength-.25*distance*distance))
-  elbow.lerpVectors(shoulder,hand.position,.5).addScaledVector(bend,radius)
-  elbow.x=s*max(elbow.x*s,.318*size)
-  elbow.y=max(elbow.y,mix(.078,.099,smooth(.124,.313,elbow.z))*size)
-  aim(upper,shoulder,elbow);aim(lower,elbow,hand.position)
+  solve(body)
  }
 }
 
@@ -737,3 +748,5 @@ export function actor(avatarIndex=0,colorIndex=0){
  update()
  return {root,update}
 }
+
+export {studio,child,loft,seat,legs,tailoring,sleeves}

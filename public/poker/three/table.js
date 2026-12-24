@@ -218,7 +218,9 @@ export function table(){
  const ebony=mat(0x423232,.32,.22), veneer=mat(0xffffff,.29,.08,paint(512,96,walnut,16))
  const cushion=mat(0xffffff,.53,.02,paint(512,180,leather,16))
  const cloth=mat(0xffffff,.94,0,paint(2048,1200,felt))
- const top=new T.CircleGeometry(1,128)
+ // Concentric rings keep the near plane from clipping the entire felt
+ // in the software renderer during Lia's portrait close-up.
+ const top=new T.RingGeometry(0,1,128,12)
  top.rotateX(-Math.PI/2)
  top.scale(X/1000,1,Z/1000)
  const baize=new T.Mesh(top,cloth)

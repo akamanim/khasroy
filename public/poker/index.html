@@ -37,12 +37,13 @@
    <div id="lens" hidden><button id="prevSeat" aria-label="Предыдущий игрок">‹</button><button id="overview">К столу</button><button id="nextSeat" aria-label="Следующий игрок">›</button></div>
    <div id="closeTag" hidden></div>
    <button id="centerCam" hidden>Вернуть камеру</button>
-   <div id="sweep" hidden></div>
+   <button id="sweep" aria-label="Пропустить анимацию раздачи" title="Пропустить анимацию раздачи" hidden><span></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M5 5v14l11-7zM17 5h2v14h-2z"/></svg></button>
    <div id="cameraPanel" hidden>
     <button id="fromSeat">За столом</button><button id="fromTop">Вид сверху</button>
     <button id="myShot">Крупный план</button>
-    <label><input id="cinematic" type="checkbox" checked> Показывать эмоции крупно</label>
-    <small>Проведите по столу, чтобы повернуть камеру. Нажмите на игрока, чтобы рассмотреть его.</small>
+    <button id="dealerShot">Лия · Дилер</button>
+    <label><input id="cinematic" type="checkbox" checked> Автоматические крупные планы</label>
+    <small>Проведите по столу, чтобы повернуть камеру. Нажмите на игрока или на Лию для крупного плана.</small>
    </div>
   </div>
   <div id="curtain"><img src="/poker/mark.svg" alt=""><strong>Khasroy Poker</strong><span>Готовим стол…</span></div>

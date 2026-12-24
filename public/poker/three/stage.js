@@ -2,6 +2,7 @@ import * as T from './three.js'
 import {world,disposeFigure} from './world.js'
 import {lighting,point,clamp} from './loft.js'
 import {actor} from './actors.js'
+import {fx,speech,stopShuffle} from '../audio.js'
 
 const $=id=>document.getElementById(id)
 const seconds=()=>performance.now()*.001
@@ -26,7 +27,7 @@ const clock=(el,visible)=>{if(el.hidden===visible)el.hidden=!visible}
 export async function stage({where,toast}){
  const canvas=$('world'),panel=$('cameraPanel'),room=$('arena')
  const paint=await renderer(canvas)
- const gpu=paint.kind==='gpu',w=world({gpu})
+ const gpu=paint.kind==='gpu',w=world({gpu,sound:fx})
  if(gpu){
   paint.shadowMap.enabled=true;paint.shadowMap.type=T.PCFSoftShadowMap
   const sun=w.light,shadow=sun.shadow
@@ -61,7 +62,7 @@ export async function stage({where,toast}){
   panel.hidden=true
  }
  function single(id,automatic=false){
-  if(!w.users.has(id))return
+  if(id!=='@lia'&&!w.users.has(id))return
   panel.hidden=true
   flash()
   focus=id;shotAt=seconds()
@@ -69,11 +70,11 @@ export async function stage({where,toast}){
   zoom=1;rot=.11;pitch=0;manual=!automatic
  }
  function pan(dir){
-  const ids=[...w.users.keys()]
+  const ids=[...w.users.keys(),'@lia']
   single(ids[(ids.indexOf(focus)+dir+ids.length)%ids.length])
  }
  function cinematic(id,delay=0){
-  if(manual||motion.matches||!$('cinematic').checked||$('sheet').open||!panel.hidden)return
+  if(manual||w.dealer.opening||motion.matches||!$('cinematic').checked||$('sheet').open||!panel.hidden)return
   clearTimeout(timer)
   timer=setTimeout(()=>{if(!manual&&!$('sheet').open&&$('cinematic').checked)single(id,true)},delay)
  }
@@ -84,12 +85,14 @@ export async function stage({where,toast}){
   const players=people.map(p=>({...p,pos:where(p.id)})).filter(p=>p.pos!=null)
   const key=(scene.room?.code||scene.practiceId)+'-'+(g?.hand||0)
   if(key!==lastHand){
-   if(until||focus)reset()
+   if(until||focus&&focus!=='@lia')reset()
    lastHand=key;clearTimeout(timer)
   }
-  const award=w.sync({game:g,players,key,me:scene.me.id,now:Date.now()+scene.offset},seconds())
+  const now=seconds()
+  const award=w.sync({game:g,players,key,me:scene.me.id,room:scene.room?.code,online:!!scene.room,now:Date.now()+scene.offset},now)
+  if(motion.matches)w.dealer.skip()
   actors=players
-  if(focus&&!w.users.has(focus))reset()
+  if(focus&&focus!=='@lia'&&!w.users.has(focus))reset()
   lastLabels.clear()
   for(const p of players){
    const tag=document.querySelector('#badges .p'+p.pos)
@@ -100,7 +103,7 @@ export async function stage({where,toast}){
    tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click()}}
    lastLabels.set(p.id,tag)
   }
-  if(award)cinematic(award,755)
+  if(award)cinematic(award,Math.max(755,(w.dealer.until-now)*1000+315))
  }
  function reaction(msg){
   const now=seconds(),id=msg.sender
@@ -113,7 +116,17 @@ export async function stage({where,toast}){
  }
  function updateLabels(t){
   const detail=w.users.get(focus)
-  const cut=!!detail
+  const cut=!!detail||focus==='@lia'
+  const dealing=!state.room&&w.dealer.opening
+  document.body.classList.toggle('dealing',dealing)
+  document.body.classList.toggle('liaShot',w.directing)
+  document.body.classList.toggle('liaDetail',focus==='@lia')
+  clock($('sweep'),dealing)
+  if(dealing){
+   const label=$('sweep').firstElementChild
+   const text=w.phase==='gather'?'Лия собирает карты':w.phase==='shuffle'?'Лия тасует колоду':'Лия раздаёт карты'
+   if(label.textContent!==text)label.textContent=text
+  }
   const moving=!!(manual||cut)
   document.body.classList.toggle('detail',cut)
   document.body.classList.toggle('orbit',moving)
@@ -121,7 +134,7 @@ export async function stage({where,toast}){
   clock($('centerCam'),manual&&!cut)
   clock($('closeTag'),cut)
   if(cut){
-   const caption=detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
+   const caption=focus==='@lia'?'Лия · Дилер':detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
    if($('closeTag').textContent!==caption)$('closeTag').textContent=caption
   }
   const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:rot
@@ -151,12 +164,12 @@ export async function stage({where,toast}){
    const high=mobile?41:25
    let y=clamp(pt.y-(mobile?23:28),high,height-80)
    if(!mobile&&height<415&&!manual){
-    y=([0,.19,.078,.052,.078,.19][p.pos])*height+1
-    if(p.pos===2||p.pos===4)x+=p.pos===2?-18:18
+    y=([0,.19,.076,.076,.19,.744][p.pos])*height+1
+    if(p.pos===5)x=width*.773
+    if(p.pos===2||p.pos===3)x+=p.pos===2?-18:18
    }
    if(mobile){
-    if(p.pos===3&&!manual)y=Math.max(46,y)
-    if(p.pos===2||p.pos===4)y=Math.max(88,y)
+    if(!manual&&(p.pos===2||p.pos===3))y=Math.max(59,y)
    }
    for(const mark of markers){
     if((manual||mobile)&&Math.abs(x-mark.x)<2*r-5&&Math.abs(y-mark.y)<(mobile?40:35))y=mark.y+(mobile?43:36)
@@ -194,7 +207,9 @@ export async function stage({where,toast}){
     if(picking){disposeFigure(picking.figure.root);picking=null}
     const id=focus
     const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):zoom
-    w.frame({time:t,dt,width,height,rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches})
+    const began=!state.room&&w.dealer.opening
+    w.frame({time:t,dt,width,height,talk:speech(),rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches,direct:!manual&&$('cinematic').checked})
+    if(began&&!w.dealer.opening&&state.game?.legal&&!$('sheet').open)fx('your',.12,.53)
     paint.render(w.scene,w.cam)
     updateLabels(t)
     if(t>2&&dt>(gpu?.062:.113)&&!id&&ratio>(gpu?.98:.72)&&++slow>45){
@@ -257,6 +272,9 @@ export async function stage({where,toast}){
      const dist=Math.hypot(a.x-x,a.y-y)
      if(dist<best&&dist<Math.max(41,Math.hypot(b.x-a.x,b.y-a.y))){closest=id;best=dist}
     }
+    const lia=project(point(0,.75,w.dealer.root.position.z+.15))
+    const dist=Math.hypot(lia.x-x,lia.y-y)
+    if(dist<best&&dist<Math.max(39,height*.116))closest='@lia'
     if(closest)single(closest)
     else if(!manual){clearFocusTimer();zoom=1.22;pitch=mobile?59:53}
     else reset()
@@ -268,6 +286,8 @@ export async function stage({where,toast}){
  $('cameraBtn').onclick=()=>{panel.hidden=!panel.hidden}
  $('fromSeat').onclick=()=>reset()
  $('fromTop').onclick=()=>{reset();clearFocusTimer();pitch=mobile?65:60;zoom=1.05}
+ $('dealerShot').onclick=()=>single('@lia')
+ $('sweep').onclick=()=>ui.finishDeal()
  $('myShot').onclick=()=>single(w.users.has(state.me.id)?state.me.id:actors[0].id)
  $('cinematic').checked=prefer()&&!motion.matches
  $('cinematic').onchange=e=>{try{localStorage.setItem('sky.director',e.target.checked?'on':'off')}catch{}if(!e.target.checked&&until)reset()}
@@ -318,6 +338,8 @@ export async function stage({where,toast}){
   thumbnail.onpointerup=thumbnail.onpointercancel=()=>{start=null}
   return true
  }
- const ui={sync,showAvatar,select,start,reaction,peek:id=>w.motion(id,'peek',seconds())}
+ const ui={sync,showAvatar,select,start,reaction,peek:id=>w.motion(id,'peek',seconds()),
+  get dealing(){return w.dealer.opening},
+  finishDeal:()=>{if(w.dealer.opening){w.dealer.skip();stopShuffle()}}}
  return ui
 }
