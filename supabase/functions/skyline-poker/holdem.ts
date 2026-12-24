@@ -1,0 +1,387 @@
+import { randomInt } from "node:crypto";
+
+export type Player = {
+  id: string;
+  name: string;
+  avatar: number;
+  color: number;
+  bot: boolean;
+  stack: number;
+};
+
+type Seat = Player & {
+  cards: string[];
+  bet: number;
+  total: number;
+  folded: boolean;
+  allIn: boolean;
+  last: string;
+  win: number;
+  // Bet level when we last acted. -1 preserves the big blind's option.
+  acted: number;
+};
+
+type Phase = "preflop" | "flop" | "turn" | "river" | "end";
+export type Action = "check" | "call" | "fold" | "raise" | "allin";
+
+export type Game = {
+  players: Seat[];
+  hand: number;
+  phase: Phase;
+  dealer: number;
+  small: number;
+  big: number;
+  turn: number;
+  deadline: number;
+  botDue: number;
+  endedAt: number;
+  currentBet: number;
+  lastRaise: number;
+  board: string[];
+  deck: string[];
+  result: string;
+  winners: string[];
+  showdown: boolean;
+  order: string[];
+};
+
+const SB = 25, BB = 50;
+const RANKS = "23456789TJQKA";
+const CARDS = ["s", "h", "d", "c"].flatMap(s => Array.from(RANKS, r => r + s));
+const HANDS = ["Старшая карта", "Пара", "Две пары", "Тройка", "Стрит", "Флеш", "Фулл-хаус", "Каре", "Стрит-флеш"];
+const UNIT = 15 ** 5;
+const rankOf = (card: string) => 2 + RANKS.indexOf(card[0]);
+const sum = (g: Game) => g.players.reduce((n, p) => n + p.total, 0);
+
+function shuffled() {
+  const cards = CARDS.slice();
+  for (let i = cards.length - 1; i > 0; --i) {
+    const j = randomInt(i + 1);
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return cards;
+}
+
+// The category and the five tie-breaking ranks form one comparable integer.
+function encode(category: number, ranks: number[]) {
+  let score = category;
+  for (let i = 0; i < 5; ++i) score = score * 15 + (ranks[i] ?? 0);
+  return score;
+}
+function straight(sorted: number[]) {
+  let run = 1;
+  for (let i = 1; i < sorted.length; ++i) {
+    run = sorted[i - 1] === sorted[i] + 1 ? run + 1 : 1;
+    if (run >= 5) return sorted[i] + 4;
+  }
+  return sorted[0] === 14 && sorted.at(-1) === 2 && run >= 4 ? 5 : 0;
+}
+function score(cards: string[]) {
+  const counts: number[] = Array(15).fill(0);
+  const suits: Record<string, number[]> = { s: [], h: [], d: [], c: [] };
+  for (const c of cards) {
+    const r = rankOf(c);
+    counts[r]++;
+    suits[c[1]].push(r);
+  }
+  const flush = Object.values(suits).find(rs => rs.length >= 5);
+  if (flush) {
+    flush.sort((a, b) => b - a);
+    const sf = straight(flush);
+    if (sf) return encode(8, [sf]);
+  }
+  const unique: number[] = [], pairs: number[] = [], trips: number[] = [];
+  let quad = 0;
+  for (let r = 14; r >= 2; --r) {
+    if (counts[r]) unique.push(r);
+    if (counts[r] >= 2) pairs.push(r);
+    if (counts[r] === 3) trips.push(r);
+    if (counts[r] === 4) quad = r;
+  }
+  if (quad) return encode(7, [quad, unique.find(r => r !== quad)!]);
+  if (trips.length && pairs.length >= 2) return encode(6, [trips[0], pairs.find(r => r !== trips[0])!]);
+  if (flush) return encode(5, flush);
+  const st = straight(unique);
+  if (st) return encode(4, [st]);
+  if (trips.length) return encode(3, [trips[0], ...unique.filter(r => r !== trips[0]).slice(0, 2)]);
+  if (pairs.length >= 2) return encode(2, [pairs[0], pairs[1], unique.find(r => r !== pairs[0] && r !== pairs[1])!]);
+  if (pairs.length) return encode(1, [pairs[0], ...unique.filter(r => r !== pairs[0]).slice(0, 3)]);
+  return encode(0, unique);
+}
+function handLabel(n: number) {
+  return n === encode(8, [14]) ? "Роял-флеш" : HANDS[Math.floor(n / UNIT)];
+}
+
+function pay(p: Seat, amount: number) {
+  p.stack -= amount;
+  p.bet += amount;
+  p.total += amount;
+  p.allIn = p.stack === 0;
+}
+function start(players: Player[], dealer: number, hand: number, now: number): Game {
+  const n = players.length;
+  if (n < 2 || n > 6 || new Set(players.map(p => p.id)).size !== n ||
+    players.some(p => !p.id || !Number.isSafeInteger(p.stack) || p.stack < 1 || p.stack > 1_000_000_000)) {
+    throw new Error("Для игры нужны от двух до шести игроков с фишками.");
+  }
+  const small = n === 2 ? dealer : (dealer + 1) % n;
+  const big = (small + 1) % n;
+  const seats: Seat[] = players.map(({ id, name, avatar, color, bot, stack }) => ({
+    id, name, avatar, color, bot, stack, bet: 0, total: 0, cards: [], win: 0,
+    folded: false, allIn: false, last: "", acted: -1,
+  }));
+  const g: Game = {
+    players: seats, dealer, hand, small, big, turn: -1, phase: "preflop", deadline: 0,
+    botDue: 0, endedAt: 0, currentBet: BB, lastRaise: BB, board: [], deck: shuffled(),
+    result: "", winners: [], showdown: false, order: seats.map(p => p.id),
+  };
+  for (let i = 0; i < 2 * n; ++i) seats[(dealer + 1 + i) % n].cards.push(g.deck.pop()!);
+  pay(seats[small], Math.min(SB, seats[small].stack));
+  pay(seats[big], Math.min(BB, seats[big].stack));
+  seats[small].last = "МБ " + seats[small].bet;
+  seats[big].last = "ББ " + seats[big].bet;
+  advance(g, big, now);
+  return g;
+}
+
+export function createGame(players: Player[], now: number): Game {
+  return start(players, 0, 1, now);
+}
+export function nextHand(g: Game, now: number, players: Player[] = g.players): void {
+  if (g.phase !== "end") throw new Error("Раздача ещё идёт.");
+  const old = g.order;
+  let dealer = players.findIndex(p => p.id === old[g.dealer]);
+  const oldBig = players.findIndex(p => p.id === old[g.big]);
+  // When going heads-up the surviving big blind becomes the button,
+  // so they never have to post the big blind in two consecutive hands.
+  if (players.length === 2 && oldBig >= 0) dealer = oldBig;
+  else if (dealer >= 0) dealer = (dealer + 1) % players.length;
+  else {
+    for (let i = 1; i < old.length && dealer < 0; ++i) {
+      dealer = players.findIndex(p => p.id === old[(g.dealer + i) % old.length]);
+    }
+  }
+  Object.assign(g, start(players, Math.max(dealer, 0), g.hand + 1, now));
+}
+
+function street(g: Game) {
+  const flop = g.phase === "preflop";
+  g.phase = flop ? "flop" : g.phase === "flop" ? "turn" : "river";
+  g.deck.pop(); // Burn.
+  for (let i = 0; i < (flop ? 3 : 1); ++i) g.board.push(g.deck.pop()!);
+  g.currentBet = 0;
+  g.lastRaise = BB;
+  for (const p of g.players) {
+    p.bet = 0;
+    p.acted = -1;
+    if (!p.folded && !p.allIn) p.last = "";
+  }
+}
+function settle(g: Game, now: number) {
+  const live = g.players.filter(p => !p.folded);
+  g.showdown = live.length > 1;
+  if (g.showdown) while (g.board.length < 5) street(g);
+  const order = [...g.players].sort((a, b) => b.total - a.total);
+  // Uncalled excess is a refund, never an extra side-pot win.
+  const excess = order[0].total - order[1].total;
+  if (excess > 0) {
+    order[0].total -= excess;
+    order[0].stack += excess;
+    order[0].allIn = false;
+  }
+  const rank = new Map(live.map(p => [p, g.showdown ? score([...g.board, ...p.cards]) : 0]));
+  const levels = [...new Set(order.map(p => p.total))].filter(x => x > 0).sort((a, b) => a - b);
+  const highestLive = Math.max(...live.map(p => p.total));
+  let prev = 0;
+  const clockwise = [...g.players.slice(g.dealer + 1), ...g.players.slice(0, g.dealer + 1)];
+  for (const level of levels) {
+    const amount = (level - prev) * order.filter(p => p.total >= level).length;
+    // Both contributors to a side pot may have left out of turn. Their
+    // committed chips stay in the highest pot that still has a claimant.
+    const eligible = clockwise.filter(p => !p.folded && p.total >= Math.min(level, highestLive));
+    const best = Math.max(...eligible.map(p => rank.get(p)!));
+    const winners = eligible.filter(p => rank.get(p) === best);
+    if (!winners.length) throw new Error("Ошибка распределения банка.");
+    winners.forEach((p, i) => {
+      p.win += Math.floor(amount / winners.length) + Number(i < amount % winners.length);
+    });
+    prev = level;
+  }
+  for (const p of g.players) {
+    p.stack += p.win;
+    p.bet = 0;
+  }
+  const winners = live.filter(p => p.win > 0).sort((a, b) => b.win - a.win);
+  g.winners = winners.map(p => p.id);
+  const text = winners.map(p => p.name + " +" + p.win).join(" · ");
+  const best = Math.max(...rank.values());
+  g.result = text + " · " + (!g.showdown ? "Все сбросили" :
+    winners.length > 1 ? "Банк разделён" : handLabel(best));
+  g.phase = "end";
+  g.turn = -1;
+  g.currentBet = g.botDue = g.deadline = 0;
+  g.endedAt = now;
+}
+
+// Walk clockwise until an action is needed, accounting for short all-ins.
+// If only one stack remains, its owner may still need to call or fold.
+function advance(g: Game, after: number, now: number) {
+  const live = g.players.filter(p => !p.folded);
+  const active = live.filter(p => !p.allIn);
+  if (live.length === 1 || !active.length) return settle(g, now);
+  if (active.length === 1) g.currentBet = Math.max(...live.map(p => p.bet));
+  for (let j = 1; j <= g.players.length; ++j) {
+    const i = (after + j) % g.players.length;
+    const p = g.players[i];
+    if (!p.folded && !p.allIn && (p.bet < g.currentBet || (active.length > 1 && p.acted < 0))) {
+      g.turn = i;
+      g.deadline = now + 30_000;
+      g.botDue = p.bot ? now + randomInt(1500, 2801) : 0;
+      return;
+    }
+  }
+  if (g.phase === "river" || active.length < 2) return settle(g, now);
+  street(g);
+  advance(g, g.dealer, now);
+}
+
+// An explicit exit folds an actionable hand immediately, even out of turn.
+// Keep its original seat and cards for accounting and possible reconnection.
+export function depart(g: Game, id: string, now: number): boolean {
+  const p = g.players.find(seat => seat.id === id);
+  if (g.phase === "end" || !p || p.folded || p.allIn) return false;
+  const { turn, phase, deadline, botDue } = g;
+  p.folded = true;
+  p.last = "Пас";
+  advance(g, (turn + g.players.length - 1) % g.players.length, now);
+  if (g.turn === turn && g.phase === phase) {
+    g.deadline = deadline;
+    g.botDue = botDue;
+  }
+  return true;
+}
+
+function options(g: Game, p: Seat) {
+  const call = Math.min(p.stack, g.currentBet - p.bet);
+  const max = p.bet + p.stack;
+  const min = g.currentBet + g.lastRaise;
+  const contest = g.players.some(q => q !== p && !q.folded && !q.allIn);
+  // Short all-ins can cumulatively reopen raising for a prior caller.
+  const reopened = p.acted <= 0 || g.currentBet - p.acted >= g.lastRaise;
+  const canRaise = contest && reopened && max >= min;
+  const canAllIn = max <= g.currentBet || (contest && reopened);
+  return { call, min, max, canRaise, canAllIn };
+}
+
+export function move(g: Game, id: string, action: Action, amount: number, now: number): void {
+  if (g.phase === "end" || g.turn < 0) throw new Error("Раздача уже завершена.");
+  if (now >= g.deadline) throw new Error("Время хода истекло.");
+  apply(g, id, action, amount, now);
+}
+function apply(g: Game, id: string, action: Action, amount: number, now: number) {
+  const p = g.players[g.turn];
+  if (!p || p.id !== id) throw new Error("Сейчас ход другого игрока.");
+  const { call, min, max, canRaise, canAllIn } = options(g, p);
+  if (action === "fold") {
+    p.folded = true;
+    p.last = "Пас";
+  } else if (action === "check") {
+    if (call) throw new Error("Чтобы остаться в игре, нужно уравнять ставку.");
+    p.last = "Чек";
+  } else if (action === "call") {
+    if (!call) throw new Error("Ставка уже уравнена. Выберите чек.");
+    pay(p, call);
+    p.last = p.allIn ? "Олл-ин " + p.bet : "Колл " + call;
+  } else if (action === "raise" || action === "allin") {
+    if (action === "allin") {
+      if (!canAllIn) throw new Error("Повышение ставки сейчас недоступно.");
+      amount = max;
+    } else if (!Number.isSafeInteger(amount) || !canRaise || amount < min || amount > max) {
+      throw new Error("Выберите доступный размер повышения.");
+    }
+    pay(p, amount - p.bet);
+    p.last = (p.allIn ? "Олл-ин " : g.currentBet === 0 ? "Ставка " : "Рейз ") + amount;
+    if (amount > g.currentBet) {
+      g.lastRaise = Math.max(g.lastRaise, amount - g.currentBet);
+      g.currentBet = amount;
+    }
+  } else {
+    throw new Error("Неизвестное действие.");
+  }
+  p.acted = g.currentBet;
+  advance(g, g.turn, now);
+}
+
+// Simulate unknown cards using only the bot’s two cards and the public board.
+function equity(g: Game, p: Seat) {
+  const visible = new Set([...p.cards, ...g.board]);
+  const cards = CARDS.filter(c => !visible.has(c));
+  const opponents = g.players.filter(q => q !== p && !q.folded).length;
+  const trials = 52;
+  let value = 0;
+  for (let i = 0; i < trials; ++i) {
+    let left = cards.length;
+    const draw = () => {
+      const j = randomInt(left--);
+      [cards[j], cards[left]] = [cards[left], cards[j]];
+      return cards[left];
+    };
+    const board = [...g.board];
+    while (board.length < 5) board.push(draw());
+    const hero = score([...board, ...p.cards]);
+    let equal = 1;
+    for (let j = 0; j < opponents; ++j) {
+      const rival = score([...board, draw(), draw()]);
+      if (rival > hero) { equal = 0; break; }
+      if (rival === hero) equal++;
+    }
+    if (equal) value += 1 / equal;
+  }
+  return { chance: value / trials, fair: 1 / (opponents + 1) };
+}
+function playBot(g: Game, p: Seat, now: number) {
+  const { chance, fair } = equity(g, p);
+  const { call, min, max, canRaise, canAllIn } = options(g, p);
+  const pot = sum(g);
+  const odds = call / (pot + call);
+  const roll = randomInt(100);
+  const strong = chance > fair * 1.65 || chance > 0.68;
+  if (call && chance + (randomInt(14) - 4) / 100 < odds && roll > 9) {
+    apply(g, p.id, "fold", 0, now);
+  } else if (canRaise && roll < (strong ? 53 : chance > fair ? 19 : 4)) {
+    const target = g.currentBet + (pot + call) * randomInt(35, 85) / 100;
+    const amount = Math.min(max, Math.max(min, Math.round(target / SB) * SB));
+    apply(g, p.id, "raise", amount, now);
+  } else if (!canRaise && canAllIn && strong && roll < 45) {
+    apply(g, p.id, "allin", 0, now);
+  } else {
+    apply(g, p.id, call ? "call" : "check", 0, now);
+  }
+}
+
+export function tick(g: Game, now: number): void {
+  if (g.phase === "end") return;
+  const p = g.players[g.turn];
+  if (p.bot && now >= g.botDue) playBot(g, p, now);
+  else if (now >= g.deadline) {
+    apply(g, p.id, p.bet < g.currentBet ? "fold" : "check", 0, now);
+  }
+}
+
+// Explicit allowlists keep deck, burns, mucked cards and private state off the wire.
+export function view(g: Game, id: string) {
+  const hero = g.players.find(p => p.id === id);
+  return {
+    hand: g.hand, phase: g.phase, turn: g.turn, dealer: g.dealer, small: g.small, big: g.big,
+    deadline: g.deadline, pot: sum(g), board: [...g.board], currentBet: g.currentBet,
+    result: g.result, winners: [...g.winners], sb: SB, bb: BB,
+    legal: hero && g.players[g.turn] === hero ? options(g, hero) : null,
+    strength: hero && g.board.length >= 3 ? handLabel(score([...hero.cards, ...g.board])) : "",
+    players: g.players.map(p => ({
+      id: p.id, name: p.name, avatar: p.avatar, color: p.color, bot: p.bot,
+      stack: p.stack, bet: p.bet, total: p.total, folded: p.folded, allIn: p.allIn,
+      last: p.last, win: p.win,
+      cards: p.id === id || (g.showdown && !p.folded) ? [...p.cards] : [],
+    })),
+  };
+}

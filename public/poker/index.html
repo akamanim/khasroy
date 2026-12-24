@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b111d">
+<meta name="referrer" content="no-referrer">
+<title>Skyline Poker · Пентхаус на 78-м этаже</title>
+<meta name="description" content="Техасский холдем в ночном пентхаусе. Живые столы для 2–6 игроков, игра с друзьями и тренировка. Только игровые фишки.">
+<link rel="icon" href="/poker/mark.svg">
+<link rel="preload" as="image" href="/poker/city.webp">
+<link rel="preload" as="image" href="/poker/desk.svg">
+<link rel="stylesheet" href="/poker/game.css">
+<link rel="stylesheet" href="/poker/panels.css">
+</head>
+<body>
+<div id="skyline">
+ <div class="room"></div>
+ <header>
+  <div class="logo"><img src="/poker/mark.svg" alt=""><span>SKYLINE<small>POKER</small></span></div>
+  <div class="place"><div>Пентхаус</div><small>Нью-Йорк · 78 этаж</small></div>
+  <button id="mode" class="mode"><i></i><span id="modename">Тренировка</span><b></b><span class="token"></span>25 / 50</button>
+  <div class="right">
+    <button class="invite" id="network"><i data-i="people"></i><span id="networkLabel">Играть с друзьями</span></button>
+    <button class="user" id="account" aria-label="Персонаж и аккаунт"><span id="userPic"></span><span id="userName">Гость</span><i data-i="down"></i></button>
+  </div>
+ </header>
+ <main id="arena">
+  <div id="stage">
+   <div class="floor"></div>
+   <div id="people"></div>
+   <img class="desk" alt="" draggable="false" src="/poker/desk.svg">
+   <div id="felt">
+    <div id="center"><div id="pot"></div><div id="board"></div><div id="stamp"><b></b>TEXAS HOLD’EM<b></b></div></div>
+    <div id="lobby" hidden></div>
+    <div id="hand"></div>
+    <div id="combo"></div>
+    <div id="betTokens"></div>
+   </div>
+   <div id="badges"></div>
+   <div id="clouds"></div>
+  </div>
+ </main>
+ <footer>
+  <div class="leftDock dock">
+   <button class="square" id="chatBtn" title="Чат" aria-label="Чат"><i data-i="chat"></i><small id="unread" hidden></small></button>
+   <button class="square" id="mood" title="Эмоции" aria-label="Эмоции"><i data-i="smile"></i></button>
+   <span class="handInfo" id="handInfo"></span>
+  </div>
+  <div id="moves"></div>
+  <div class="rightDock dock">
+   <button class="square" id="sound" aria-label="Звук" title="Звук"><i data-i="audio"></i></button>
+   <button class="square" id="wide" title="На весь экран" aria-label="На весь экран"><i data-i="full"></i></button>
+   <button class="square" id="options" aria-label="Меню" title="Меню"><i data-i="gear"></i></button>
+  </div>
+ </footer>
+ <div id="pop" hidden></div>
+ <div id="notice" role="status" hidden></div>
+ <div id="conn" hidden>Переподключаемся…</div>
+</div>
+<dialog id="sheet" aria-labelledby="title"><div class="sheethead"><h2 id="title"></h2><button id="close" aria-label="Закрыть"><i data-i="close"></i></button></div><div id="contents"></div><p class="error" id="error" hidden role="alert"></p></dialog>
+<dialog id="chat" aria-label="Чат стола">
+ <div class="sheethead"><h2>Чат стола</h2><button id="closeChat" aria-label="Закрыть чат"><i data-i="close"></i></button></div>
+ <div id="messages" role="log"></div>
+ <form id="chatform"><input type="text" placeholder="Сообщение…" id="message" aria-label="Сообщение" autocomplete="off" maxlength="140" required><button class="gold" aria-label="Отправить"><i data-i="send"></i></button></form>
+</dialog>
+<script type="module" src="/poker/play.js"></script>
+</body>
+</html>
