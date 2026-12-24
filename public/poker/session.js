@@ -1,12 +1,13 @@
 import {createGame,move,nextHand,tick,view} from './training.js'
-import {paint,bubble,$} from './art.js'
+import {announce,fx,configure} from './audio.js'
+import {paint,bubble,pocket,num,$} from './art.js'
 const url='https://kebzlrmzbygxwfubnykq.supabase.co/functions/v1/skyline-poker'
 const get=(k,where=localStorage)=>{try{return JSON.parse(where.getItem('sky.'+k))}catch{return null}}
 const save=(k,v,where=localStorage)=>{try{if(v==null)where.removeItem('sky.'+k);else where.setItem('sky.'+k,JSON.stringify(v))}catch{}}
 let identifying=null,nearDatabase=true
 let token=get('token',sessionStorage)||get('login')||''
-const guest=()=>({id:'self',name:'Гость'+(1000+Math.floor(Math.random()*9000)),avatar:0,color:0,registered:false,...get('look')})
-export const S={me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
+const guest=()=>({id:'self',balance:50000,item:0,owned:[],name:'Гость'+(1000+Math.floor(Math.random()*9000)),avatar:0,color:0,registered:false,...get('look')})
+export const S={practiceId:0,voice:get('voice')!==false,me:guest(),room:null,game:null,chat:[],sound:get('sound')!==false,change:()=>{},update:()=>{},offset:0,history:[]}
 let local,off=false,timer,polling=false,lastSeen='',toasting
 export function toast(msg){
  $('notice').textContent=msg
@@ -14,11 +15,10 @@ export function toast(msg){
  clearTimeout(toasting)
  toasting=setTimeout(()=>$('notice').hidden=true,3400)
 }
-export function noise(kind){
- if(!S.sound)return
- const sound=new Audio('/poker/'+kind+'.mp3');sound.volume=.43;sound.play()?.catch(()=>{})
-}
-export function mute(){save('sound',S.sound=!S.sound);if(S.sound)noise('bet')}
+configure(S.sound,S.voice)
+export const noise=kind=>fx(kind==='bet'?'chips':kind)
+export function mute(){save('sound',S.sound=!S.sound);configure(S.sound,S.voice);if(S.sound)noise('bet')}
+export function toggleVoice(){save('voice',S.voice=!S.voice);configure(S.sound,S.voice);if(S.voice)fx('check')}
 export const now=()=>Date.now()+S.offset
 export const auth=()=>Boolean(token||identifying)
 export async function api(op,data={}){
@@ -57,25 +57,29 @@ function draw(transition=true){
 function localView(){
  const old=S.game
  S.game=view(local,S.me.id)
- if(old?.hand!==S.game.hand||old?.board.length!==S.game.board.length)noise('deal')
- else if(old?.pot!==S.game.pot)noise('bet')
+ announce(old,S.game,S.me.id)
  draw()
 }
-const names=['Арсен','Мэй','Ричард','Джеймс','Эва','Данте','Кай','Омар']
+export const names=['Арсен','Мэй','Ричард','Джеймс','Эва','Данте','Кай','Омар','Лейла','Леон','Зара','Виктор','Софи','Амир','Наоми','Ника']
 function localProfile(previous){
  if(!local)return
  const p=local.players.find(p=>p.id===previous)
  if(!p)return
  const bot=local.players.find(b=>b.bot&&b.avatar===S.me.avatar)
  if(bot)Object.assign(bot,{avatar:p.avatar,name:names[p.avatar]})
- Object.assign(p,{id:S.me.id,name:S.me.name,avatar:S.me.avatar,color:S.me.color})
+ Object.assign(p,{id:S.me.id,name:S.me.name,avatar:S.me.avatar,color:S.me.color,item:S.me.item||0})
  local.order=local.order.map(i=>i===previous?S.me.id:i)
  S.game=view(local,S.me.id);draw(false)
 }
+let pausedAt=0,peekTimeout
 function startAI(flop){
+ S.practiceId++
+ pausedAt=flop?Date.now():0;S.firstPeek=flop
  const players=[{...S.me,bot:false,stack:5000}]
- for(const a of [5,4,2,1,3,6,7,0].filter(a=>a!==S.me.avatar).slice(0,5)){
-   players.push({id:'bot'+a,bot:true,name:names[a],avatar:a,color:0,stack:5000})
+ const pool=Array.from({length:16},(_,i)=>i).filter(a=>a!==S.me.avatar)
+ const cast=flop?[5,8,2,1,11,9].filter(a=>a!==S.me.avatar).slice(0,5):Array.from({length:5},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+ for(const a of cast){
+   players.push({id:'bot'+a,bot:true,name:names[a],avatar:a,color:0,stack:5000,item:({5:6,8:9,11:14,9:1,15:24,4:3,6:17,3:7})[a]||0})
  }
  if(flop)players.unshift(players.pop())
  else players.push(...players.splice(0,3))
@@ -96,19 +100,25 @@ export function practice(flop=false){
  if(S.room)return
  S.offset=0;reset();startAI(flop)
 }
+export function syncBalance(data){
+ if(!Number.isSafeInteger(data.balance))return
+ S.me.balance=data.balance
+ for(const id of ['cash','lobbyCash','shopCash'])if($(id))$(id).textContent=num(data.balance)
+}
 function apply(data){
  $('conn').hidden=true
  if(data.now)S.offset=data.now-Date.now()
- if(data.same)return
  if(S.room&&S.room.code===data.code&&data.rev<S.room.rev)return
+ syncBalance(data)
+ if(data.same)return
  const prev=S.game
  if(!S.room||S.room.code!==data.code){
-  reset();local=null;history.replaceState(null,'','/poker?room='+data.code)
+  reset();local=null;pausedAt=0;history.replaceState(null,'','/poker?room='+data.code)
  }
  S.room=data;S.game=data.game;S.chat=data.chat
  const g=data.game
- if(g&&(!prev||g.hand!==prev.hand||g.board.length!==prev.board.length))noise('deal')
- else if(g&&prev&&g.pot!==prev.pot)noise('bet')
+ if(S.key?.startsWith(data.code+'-'))announce(prev,g,S.me.id)
+ else if(g)fx('deal')
  draw()
 }
 function disconnect(){
@@ -132,8 +142,8 @@ export async function sign(op,data={}){
   save('login',null);save('token',null,sessionStorage)
   token='';S.me=guest()
  }
- localProfile(prev.id)
- if(S.room)await poll()
+ if(!S.room){localProfile(prev.id)}
+ else{syncBalance(S.me);await poll()}
 }
 export async function profile(data){
  if(identifying)await identifying
@@ -158,7 +168,7 @@ export async function send(op,values={}){
  if(!r)return
  const data=await api(op,{code:r.code,serial:r.serial,hand:r.game?.hand,...values})
  if(S.room?.code!==r.code)return
- if(op==='leave'){disconnect();return}
+ if(op==='leave'){syncBalance(data);disconnect();return}
  apply(data);schedule()
 }
 function schedule(){
@@ -184,10 +194,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.room)po
 export async function act(action,amount){
  if(S.room)return send(action==='deal'?'deal':'act',{action,amount})
  if(action==='deal'){
+   pausedAt=0
    for(const p of local.players)if(p.stack===0)p.stack=5000
    nextHand(local,Date.now())
  }else{
-   local.deadline=Date.now()+30000
+   startClock()
    move(local,S.me.id,action,amount||0,Date.now())
  }
  localView()
@@ -208,16 +219,57 @@ export async function talk(text='',reaction=-1){
   },1500)
  }
 }
+function startClock(){
+ if(!local||!pausedAt)return
+ S.firstPeek=false
+ const delay=Date.now()-pausedAt 
+ local.deadline+=delay;local.botDue+=delay;pausedAt=0
+ S.game.deadline=local.deadline
+}
+function cover(){
+ if(!S.peek)return
+ S.peek=false
+ pocket(S,S.game?.players.find(p=>p.id===S.me.id),S.key)
+}
+export function peek(){
+ if(S.peek)return cover()
+ const p=S.game?.players?.find(p=>p.id===S.me.id)
+ if(!p?.cards?.length)return
+ if(S.game.phase!=='end')startClock()
+ S.peek=true;S.known=true
+ pocket(S,p,S.key)
+ clearTimeout(peekTimeout);peekTimeout=setTimeout(cover,4800)
+ S.stage?.peek(S.me.id)
+ if(S.room)send('peek').catch(()=>toast('Не удалось передать жест за стол.'))
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cover()})
+window.addEventListener('blur',cover)
+function updateClock(){
+ const g=S.game,bar=$('barTime')
+ const mine=g?.legal
+ bar.hidden=!mine
+ if(!g?.deadline)return
+ const limit=g.seconds||30,remain=Math.min(limit,Math.max(0,(g.deadline-(local&&pausedAt||now()))/1000))
+ const progress=remain*100/limit+'%'
+ $('badges').style.setProperty('--time',progress)
+ bar.style.width=progress
+ bar.classList.toggle('urgent',remain<=5)
+ const el=$('seconds')
+ if(el){el.textContent=Math.ceil(remain)+' с';el.classList.toggle('urgent',remain<=5)}
+}
 setInterval(()=>{
- if(local&&local.phase!=='end'&&!document.hidden&&!$('sheet').open&&local.players[local.turn]?.bot&&local.botDue<=Date.now()){
-   tick(local,Date.now());localView()
+ if(local&&local.phase!=='end'){
+  const hold=document.hidden||$('sheet').open||$('chat').open
+  if(hold){if(!pausedAt)pausedAt=Date.now()}
+  else{
+   if(pausedAt&&(!S.firstPeek||S.known||local.players[local.turn]?.bot))startClock()
+   if(!pausedAt&&((local.players[local.turn]?.bot&&local.botDue<=Date.now())||local.deadline<=Date.now())){
+    tick(local,Date.now());localView()
+   }
+  }
  }
- if(S.room&&S.game?.deadline){
-  const remaining=Math.max(0,(S.game.deadline-now())/1000)
-  $('badges').style.setProperty('--time',Math.min(100,remaining*100/30)+'%')
-  if($('seconds'))$('seconds').textContent=Math.ceil(remaining)
- }
-},200)
+ updateClock()
+},140)
 export async function init(){
  startAI(true)
  if(token)try{
@@ -226,7 +278,6 @@ export async function init(){
  }catch(e){toast(e.message)}
  const room=new URL(location.href).searchParams.get('room')?.toUpperCase()
  if(room){
-  if(token)try{await connect('join',{code:room});return}catch(e){toast(e.message)}
-  S.update(room)
+  S.update(room,true)
  }
 }

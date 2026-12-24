@@ -120,8 +120,8 @@ function felt(c,random,narrow=false) {
   }
   c.restore()
  }
- word('SKYLINE',119,423,826,20,'500 182px Georgia, "Times New Roman", serif')
- word('TEXAS HOLD’EM',119,528,738,14,'bold 82px Arial, sans-serif')
+ word('KHASROY',119,423,826,20,'500 182px Georgia, "Times New Roman", serif')
+ word('POKER',119,528,463,32,'bold 82px Arial, sans-serif')
  for(const side of [-1,1]){
   c.save()
   c.translate(570*side,414);c.scale(side,1)
@@ -212,7 +212,7 @@ function sweep(profile,material,segments=128,flutes=0){
 
 export function table(){
  const root=new T.Group()
- root.name='Skyline • grand oval'
+ root.name='Khasroy Poker • grand oval'
  const mat=(color,roughness,metalness=0,map=null)=>new T.MeshStandardMaterial({color,roughness,metalness,map})
  const brass=mat(0xecbd73,.32,.68), onyx=mat(0x211b1b,.34,.14)
  const ebony=mat(0x423232,.32,.22), veneer=mat(0xffffff,.29,.08,paint(512,96,walnut,16))
@@ -222,7 +222,7 @@ export function table(){
  top.rotateX(-Math.PI/2)
  top.scale(X/1000,1,Z/1000)
  const baize=new T.Mesh(top,cloth)
- baize.name='Emerald baize • skyline inlay'
+ baize.name='Emerald baize • Khasroy Poker inlay'
  root.add(baize)
  const wide=cloth.map
  let tall

@@ -12,7 +12,7 @@ export async function db(path:string, method='GET', body?:unknown):Promise<any>{
     signal:AbortSignal.timeout(6500)
   })
   if(!r.ok){
-    console.error('skyline storage',r.status,method,path.split('?')[0].slice(0,60))
+    console.error('Khasroy Poker storage',r.status,method,path.split('?')[0].slice(0,60))
     throw new Error('Storage not available')
   }
   const text=await r.text()

@@ -12,7 +12,7 @@
 #cinema button,#cameraPanel{pointer-events:auto}
 .spatial #stage{background:linear-gradient(to top,#050a14c4,#070e1854 13%,transparent 29%),linear-gradient(90deg,#02071749,transparent 13% 87%,#02071749)}
 .spatial #people,.spatial .floor,.spatial .desk,.spatial #stamp,.spatial #betTokens,.spatial .pile,.spatial .pocket:not(.reveal),.spatial .portrait i{display:none}
-.spatial .portrait{background-image:url(./cast.webp);background-size:400% 200%;background-position:var(--cast-x) var(--cast-y);width:100%!important;left:0!important;clip-path:none}
+.spatial .portrait{background-image:url(./cast16.webp);background-size:400% 400%;background-position:var(--cast-x) var(--cast-y);width:100%!important;left:0!important;clip-path:none}
 .spatial .badge{font-size:clamp(11px,1cqw,17px);pointer-events:auto;cursor:pointer;outline:none}
 .spatial .badge:focus-visible .nameplate,.spatial .badge:hover .nameplate{border-color:#f0c883}
 .spatial .badge:not(.p0) .nameplate{min-width:0;min-height:2.4em;padding:.42em .86em;border-radius:9px;background:linear-gradient(170deg,#18212eea,#0b101cef);border:1px solid #d7e2ee40;box-shadow:0 .24em .7em #0005}

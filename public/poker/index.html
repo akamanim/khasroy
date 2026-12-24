@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b111d">
 <meta name="referrer" content="no-referrer">
-<title>Skyline Poker 3D · Пентхаус на 78-м этаже</title>
+<title>Khasroy Poker · Пентхаус на 78-м этаже</title>
 <meta name="description" content="Техасский холдем в ночном пентхаусе. Живые столы для 2–6 игроков, игра с друзьями и тренировка. Только игровые фишки.">
 <link rel="icon" href="/poker/mark.svg">
 <link rel="preload" as="image" href="/poker/city.webp">
@@ -13,17 +13,20 @@
 <link rel="stylesheet" href="/poker/game.css">
 <link rel="stylesheet" href="/poker/panels.css">
 <link rel="stylesheet" href="/poker/three/cinema.css">
+<link rel="stylesheet" href="/poker/club.css">
 <link rel="modulepreload" href="/poker/three/three.js">
 </head>
 <body>
 <div id="skyline">
  <div class="room"></div>
  <header>
-  <div class="logo"><img src="/poker/mark.svg" alt=""><span>SKYLINE<small>POKER</small></span></div>
+  <div class="logo"><img src="/poker/mark.svg" alt=""><span>Khasroy<small>Poker</small></span></div>
   <div class="place"><div>Пентхаус</div><small>Нью-Йорк · 78 этаж</small></div>
-  <button id="mode" class="mode"><i></i><span id="modename">Тренировка</span><b></b><span class="token"></span>25 / 50</button>
+  <button id="mode" class="mode"><i></i><span id="modename">Тренировка</span><b></b><span class="token"></span><span id="stakes">25 / 50</span></button>
   <div class="right">
-    <button class="invite" id="network"><i data-i="people"></i><span id="networkLabel">Играть с друзьями</span></button>
+    <button class="balance" id="wallet" title="Личный счёт" aria-label="Личный счёт"><span class="token"></span><span id="cash">50 000</span></button>
+    <button class="navShop" id="shop" title="Магазин" aria-label="Магазин"><i data-i="bag"></i><span>Магазин</span></button>
+    <button class="invite" id="network"><i data-i="people"></i><span id="networkLabel">Лобби</span></button>
     <button class="user" id="account" aria-label="Персонаж и аккаунт"><span id="userPic"></span><span id="userName">Гость</span><i data-i="down"></i></button>
   </div>
  </header>
@@ -42,16 +45,16 @@
     <small>Проведите по столу, чтобы повернуть камеру. Нажмите на игрока, чтобы рассмотреть его.</small>
    </div>
   </div>
-  <div id="curtain"><img src="/poker/mark.svg" alt=""><strong>SKYLINE</strong><span>Готовим стол…</span></div>
+  <div id="curtain"><img src="/poker/mark.svg" alt=""><strong>Khasroy Poker</strong><span>Готовим стол…</span></div>
   <div id="stage">
    <div class="floor"></div>
    <div id="people"></div>
    <img class="desk" alt="" draggable="false" src="/poker/desk.svg">
    <div id="felt">
-    <div id="center"><div id="pot"></div><div id="board"></div><div id="stamp"><b></b>TEXAS HOLD’EM<b></b></div></div>
+    <div id="center"><div id="pot"></div><div id="board"></div><div id="stamp"><b></b>KHASROY POKER<b></b></div></div>
     <div id="lobby" hidden></div>
-    <div id="hand"></div>
-    <div id="combo"></div>
+    <button id="hand" aria-label="Посмотреть карты" hidden></button>
+    <button id="combo" aria-live="polite" hidden></button>
     <div id="betTokens"></div>
    </div>
    <div id="badges"></div>
@@ -71,6 +74,7 @@
    <button class="square" id="options" aria-label="Меню" title="Меню"><i data-i="gear"></i></button>
   </div>
  </footer>
+ <div id="barTime" hidden></div>
  <div id="pop" hidden></div>
  <div id="notice" role="status" hidden></div>
  <div id="conn" hidden>Переподключаемся…</div>

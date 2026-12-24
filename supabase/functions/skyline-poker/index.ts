@@ -3,8 +3,8 @@ import {roomOp} from './room.ts'
 import {Fail} from './store.ts'
 
 const cors=new Set(['https://khasroy.vercel.app','http://127.0.0.1:4173','http://localhost:3000'])
-const accountOps=new Set(['register','login','guest','logout','profile','me'])
-const roomOps=new Set(['create','join','list','leave','poll','bot','unbot','chat','deal','act'])
+const accountOps=new Set(['register','login','guest','logout','profile','me','buy','equip'])
+const roomOps=new Set(['create','join','info','list','leave','poll','bot','unbot','chat','deal','act','peek','rebuy'])
 Deno.serve(async req=>{
   const origin=req.headers.get('origin')||''
   const headers={
@@ -42,7 +42,7 @@ Deno.serve(async req=>{
     return send(await roomOp(op,body,me))
   }catch(error){
     if(error instanceof Fail)return send({error:error.message},error.status)
-    console.error('Skyline request failed',error instanceof Error?error.name:'unknown')
+    console.error('Khasroy Poker request failed',error instanceof Error?error.name:'unknown')
     return send({error:'Нет связи со столом. Повторите попытку.'},503)
   }
 })

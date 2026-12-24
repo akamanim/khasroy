@@ -1,6 +1,7 @@
 const pool = new Uint32Array(512);
 let offset = pool.length;
-function randomInt(n) {
+function randomInt(n, max) {
+    if (max !== undefined) return n + randomInt(max - n);
     const limit = 4294967296 - 4294967296 % n;
     for(;;){
         if (offset === pool.length) {
@@ -125,20 +126,35 @@ function pay(p, amount) {
     p.total += amount;
     p.allIn = p.stack === 0;
 }
-function start(players, dealer, hand, now) {
+function start(players, dealer, hand, now, bb = BB, seconds = 30) {
+    if (![
+        10,
+        20,
+        50,
+        100,
+        200,
+        500
+    ].includes(bb) || ![
+        15,
+        30,
+        45,
+        60
+    ].includes(seconds)) throw new Error("Выберите блайнды и время хода.");
     const n = players.length;
     if (n < 2 || n > 6 || new Set(players.map((p)=>p.id)).size !== n || players.some((p)=>!p.id || !Number.isSafeInteger(p.stack) || p.stack < 1 || p.stack > 1_000_000_000)) {
         throw new Error("Для игры нужны от двух до шести игроков с фишками.");
     }
     const small = n === 2 ? dealer : (dealer + 1) % n;
     const big = (small + 1) % n;
-    const seats = players.map(({ id, name, avatar, color, bot, stack })=>({
+    const seats = players.map(({ id, name, avatar, color, bot, stack, item })=>({
             id,
             name,
             avatar,
             color,
             bot,
             stack,
+            item: item ?? 0,
+            peekAt: 0,
             bet: 0,
             total: 0,
             cards: [],
@@ -159,25 +175,28 @@ function start(players, dealer, hand, now) {
         deadline: 0,
         botDue: 0,
         endedAt: 0,
-        currentBet: BB,
-        lastRaise: BB,
+        bb,
+        seconds,
+        currentBet: bb,
+        lastRaise: bb,
         board: [],
         deck: shuffled(),
         result: "",
         winners: [],
         showdown: false,
+        event: null,
         order: seats.map((p)=>p.id)
     };
     for(let i = 0; i < 2 * n; ++i)seats[(dealer + 1 + i) % n].cards.push(g.deck.pop());
-    pay(seats[small], Math.min(SB, seats[small].stack));
-    pay(seats[big], Math.min(BB, seats[big].stack));
+    pay(seats[small], Math.min(bb / 2, seats[small].stack));
+    pay(seats[big], Math.min(bb, seats[big].stack));
     seats[small].last = "МБ " + seats[small].bet;
     seats[big].last = "ББ " + seats[big].bet;
     advance(g, big, now);
     return g;
 }
-export function createGame(players, now) {
-    return start(players, 0, 1, now);
+export function createGame(players, now, bb = BB, seconds = 30) {
+    return start(players, 0, 1, now, bb, seconds);
 }
 export function nextHand(g, now, players = g.players) {
     if (g.phase !== "end") throw new Error("Раздача ещё идёт.");
@@ -191,7 +210,7 @@ export function nextHand(g, now, players = g.players) {
             dealer = players.findIndex((p)=>p.id === old[(g.dealer + i) % old.length]);
         }
     }
-    Object.assign(g, start(players, Math.max(dealer, 0), g.hand + 1, now));
+    Object.assign(g, start(players, Math.max(dealer, 0), g.hand + 1, now, g.bb, g.seconds));
 }
 function street(g) {
     const flop = g.phase === "preflop";
@@ -199,7 +218,7 @@ function street(g) {
     g.deck.pop();
     for(let i = 0; i < (flop ? 3 : 1); ++i)g.board.push(g.deck.pop());
     g.currentBet = 0;
-    g.lastRaise = BB;
+    g.lastRaise = g.bb ?? BB;
     for (const p of g.players){
         p.bet = 0;
         p.acted = -1;
@@ -229,6 +248,7 @@ function settle(g, now) {
     const levels = [
         ...new Set(order.map((p)=>p.total))
     ].filter((x)=>x > 0).sort((a, b)=>a - b);
+    const highestLive = Math.max(...live.map((p)=>p.total));
     let prev = 0;
     const clockwise = [
         ...g.players.slice(g.dealer + 1),
@@ -236,7 +256,7 @@ function settle(g, now) {
     ];
     for (const level of levels){
         const amount = (level - prev) * order.filter((p)=>p.total >= level).length;
-        const eligible = clockwise.filter((p)=>!p.folded && p.total >= level);
+        const eligible = clockwise.filter((p)=>!p.folded && p.total >= Math.min(level, highestLive));
         const best = Math.max(...eligible.map((p)=>rank.get(p)));
         const winners = eligible.filter((p)=>rank.get(p) === best);
         if (!winners.length) throw new Error("Ошибка распределения банка.");
@@ -269,7 +289,7 @@ function advance(g, after, now) {
         const p = g.players[i];
         if (!p.folded && !p.allIn && (p.bet < g.currentBet || active.length > 1 && p.acted < 0)) {
             g.turn = i;
-            g.deadline = now + 30_000;
+            g.deadline = now + (g.seconds ?? 30) * 1000;
             g.botDue = p.bot ? now + randomInt(1000, 1801) + styleFor(p).think : 0;
             return;
         }
@@ -277,6 +297,19 @@ function advance(g, after, now) {
     if (g.phase === "river" || active.length < 2) return settle(g, now);
     street(g);
     advance(g, g.dealer, now);
+}
+export function depart(g, id, now) {
+    const p = g.players.find((seat)=>seat.id === id);
+    if (g.phase === "end" || !p || p.folded || p.allIn) return false;
+    const { turn, phase, deadline, botDue } = g;
+    p.folded = true;
+    p.last = "Пас";
+    advance(g, (turn + g.players.length - 1) % g.players.length, now);
+    if (g.turn === turn && g.phase === phase) {
+        g.deadline = deadline;
+        g.botDue = botDue;
+    }
+    return true;
 }
 function options(g, p) {
     const call = Math.min(p.stack, g.currentBet - p.bet);
@@ -303,6 +336,7 @@ function apply(g, id, action, amount, now) {
     const p = g.players[g.turn];
     if (!p || p.id !== id) throw new Error("Сейчас ход другого игрока.");
     const { call, min, max, canRaise, canAllIn } = options(g, p);
+    const opening = g.currentBet === 0;
     if (action === "fold") {
         p.folded = true;
         p.last = "Пас";
@@ -329,6 +363,11 @@ function apply(g, id, action, amount, now) {
     } else {
         throw new Error("Неизвестное действие.");
     }
+    g.event = {
+        id,
+        at: now,
+        action: p.allIn ? "allin" : action === "raise" && opening ? "bet" : action
+    };
     p.acted = g.currentBet;
     advance(g, g.turn, now);
 }
@@ -379,22 +418,163 @@ function equity(g, p) {
         fair: 1 / (opponents + 1)
     };
 }
-// Values modify decision style only. Equity still uses the actor's own hand
-// plus the public board. Human seats never use a bot's strategy or clock.
 const styles = [
-  // think time, looseness, raise chances (strong / playable / bluff), pot sizing %
-  [535,  0, 53,19, 4,35,85],
-  [765, -5, 50,12, 2,26,68],
-  [960, -4, 63,16, 3,41,74],
-  [250,  4, 68,31, 8,49,99],
-  [670,  1, 39,15, 4,32,77],
-  [525,  3, 59,24,13,38,89],
-  [105,  7, 72,38,12,54,108],
-  [850, -2, 55,17, 3,37,81],
+    [
+        535,
+        0,
+        53,
+        19,
+        4,
+        35,
+        85
+    ],
+    [
+        765,
+        -5,
+        50,
+        12,
+        2,
+        26,
+        68
+    ],
+    [
+        960,
+        -4,
+        63,
+        16,
+        3,
+        41,
+        74
+    ],
+    [
+        250,
+        4,
+        68,
+        31,
+        8,
+        49,
+        99
+    ],
+    [
+        670,
+        1,
+        39,
+        15,
+        4,
+        32,
+        77
+    ],
+    [
+        525,
+        3,
+        59,
+        24,
+        13,
+        38,
+        89
+    ],
+    [
+        105,
+        7,
+        72,
+        38,
+        12,
+        54,
+        108
+    ],
+    [
+        850,
+        -2,
+        55,
+        17,
+        3,
+        37,
+        81
+    ],
+    [
+        650,
+        3,
+        42,
+        16,
+        6,
+        35,
+        65
+    ],
+    [
+        405,
+        -3,
+        73,
+        21,
+        5,
+        40,
+        96
+    ],
+    [
+        330,
+        2,
+        49,
+        18,
+        7,
+        39,
+        84
+    ],
+    [
+        940,
+        -6,
+        58,
+        14,
+        2,
+        37,
+        79
+    ],
+    [
+        250,
+        6,
+        69,
+        29,
+        10,
+        49,
+        98
+    ],
+    [
+        510,
+        0,
+        56,
+        25,
+        8,
+        45,
+        88
+    ],
+    [
+        640,
+        -4,
+        64,
+        11,
+        1,
+        35,
+        80
+    ],
+    [
+        215,
+        4,
+        75,
+        30,
+        11,
+        55,
+        110
+    ]
 ];
 function styleFor(p) {
-  const [think, loose, power, probe, bluff, low, high] = styles[p.avatar] || styles[0];
-  return {think, loose, power, probe, bluff, low, high};
+    const [think, loose, power, probe, bluff, low, high] = styles[p.avatar] || styles[0];
+    return {
+        think,
+        loose,
+        power,
+        probe,
+        bluff,
+        low,
+        high
+    };
 }
 function playBot(g, p, now) {
     const { chance, fair } = equity(g, p);
@@ -402,13 +582,14 @@ function playBot(g, p, now) {
     const pot = sum(g);
     const odds = call / (pot + call);
     const style = styleFor(p);
-  const roll = randomInt(100);
+    const roll = randomInt(100);
     const strong = chance > fair * 1.65 || chance > 0.68;
     if (call && chance + (randomInt(14) - 4 + style.loose) / 100 < odds && roll > style.bluff + 5) {
         apply(g, p.id, "fold", 0, now);
     } else if (canRaise && roll < (strong ? style.power : chance > fair ? style.probe : style.bluff)) {
         const target = g.currentBet + (pot + call) * randomInt(style.low, style.high) / 100;
-        const amount = Math.min(max, Math.max(min, Math.round(target / SB) * SB));
+        const sb = (g.bb ?? BB) / 2;
+        const amount = Math.min(max, Math.max(min, Math.round(target / sb) * sb));
         apply(g, p.id, "raise", amount, now);
     } else if (!canRaise && canAllIn && strong && roll < 45) {
         apply(g, p.id, "allin", 0, now);
@@ -439,14 +620,18 @@ export function view(g, id) {
             ...g.board
         ],
         currentBet: g.currentBet,
+        event: g.event ? {
+            ...g.event
+        } : null,
         result: g.result,
         winners: [
             ...g.winners
         ],
-        sb: SB,
-        bb: BB,
+        sb: (g.bb ?? BB) / 2,
+        bb: g.bb ?? BB,
+        seconds: g.seconds ?? 30,
         legal: hero && g.players[g.turn] === hero ? options(g, hero) : null,
-        strength: hero && g.board.length >= 3 ? handLabel(score([
+        strength: hero ? handLabel(score([
             ...hero.cards,
             ...g.board
         ])) : "",
@@ -463,9 +648,13 @@ export function view(g, id) {
                 allIn: p.allIn,
                 last: p.last,
                 win: p.win,
-                cards: p.id === id || g.showdown && !p.folded ? [
+                item: p.item ?? 0,
+                peekAt: p.peekAt ?? 0,
+                cards: p.id === id ? [
                     ...p.cards
                 ] : []
             }))
     };
 }
+
+export {score, handLabel};

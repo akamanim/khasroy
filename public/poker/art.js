@@ -1,7 +1,12 @@
+import {hint} from './hints.js'
 export const $=id=>document.getElementById(id)
 export const num=n=>Number(n).toLocaleString('ru-RU').replace(/\s/g,' ')
 export const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const paths={
+bag:'M4.5 7h15l1.6 14H2.9zM8 9V6a4 4 0 0 1 8 0v3',
+eye:'M2 12S5.4 5 12 5s10 7 10 7-3.4 7-10 7S2 12 2 12ZM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0Z',
+wallet:'M20 8V6H4a2 2 0 0 1 0-4h13v4M2 4v14a2 2 0 0 0 2 2h16V9h-6a3 3 0 0 0 0 6h6M15 12h.3',
+cards:'M6 18 2 5l11-3 1 3M9 7l11 1-1 14-11-1 1-14ZM12 14l2-2 2 2-2 2z',
 people:'M15 20v-2.5C15 15 12.7 14 10 14H7c-3 0-5 1.3-5 3.5V20M8.5 3a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6M16 3.6a3.7 3.7 0 0 1 0 7.1M18 14.2c2.2.5 4 1.4 4 4V20',
 down:'m6 9 6 6 6-6',close:'M5 5l14 14M5 19 19 5',audio:'M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',mute:'M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6',
 full:'M4 9V4h5M15 4h5v5m0 6v5h-5M4 15v5h5',small:'M4 9h5V4M15 4v5h5m0 6h-5v5M4 15h5v5',
@@ -14,17 +19,17 @@ link:'M8.5 15.5l7-7M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2',re
 export const icon=k=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 for(const i of document.querySelectorAll('[data-i]'))i.outerHTML=icon(i.dataset.i)
 export const colors=['#eac583','#41cead','#639cf9','#cb9cff','#f2667c','#eef2ff']
-export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤']
-export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада']
+export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤','👋','🤷','🫶','🤫','🤦','🫡']
+export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада','Привет','Не знаю','Сердце','Тише','Вот это да','Честь']
 export function portrait(n=0,color=0){
- const a=Number(n)&7,c=colors[color]?color:0
- return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+(a>=4?100:0)+'%;--sprites:url(/poker/'+(a<4?'guests':'players')+'.webp);--xy:'+(a%2*100)+'% '+(a%4>1?100:0)+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
+ const a=Number(n)&15,c=colors[color]?color:0
+ return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+Math.floor(a/4)*100/3+'%;--sprites:url(/poker/'+(a<4?'guests':'players')+'.webp);--xy:'+(a%2*100)+'% '+(a%4>1?100:0)+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
 }
 export function chip(c='red',n=1){
  return '<span class="stack '+c+'">'+Array.from({length:n},(_,i)=>'<i style="--n:'+i+'"></i>').join('')+'</span>'
 }
 const suits={s:'♠',d:'♦',h:'♥',c:'♣'}
-function face(code){
+export function face(code){
  const rank=code[0]==='T'?'10':code[0],suit=suits[code[1]],tone='hd'.includes(code[1])?'red':'black'
  return '<span class="card '+tone+'" role="img" aria-label="'+rank+suit+'"><b>'+rank+'<small>'+suit+'</small></b><em>'+suit+'</em><b>'+rank+'<small>'+suit+'</small></b></span>'
 }
@@ -39,6 +44,37 @@ export const where=id=>shown.get(id)
 function set(id,html){
  if($(id).dataset.cache!==html){$(id).innerHTML=html;$(id).dataset.cache=html}
 }
+export function pocket(scene,hero,key){
+ const hand=$('hand'),label=$('combo')
+ if(scene.key!==key){scene.key=key;scene.peek=false;scene.known=false;scene.analysis=null}
+ if(!hero||hero.cards.length!==2){
+  hand.hidden=true;hand.replaceChildren();lastHero=''
+  label.textContent=scene.game?'Наблюдение':'';label.hidden=!scene.game;label.disabled=true
+  return
+ }
+ const g=scene.game
+ const visible=scene.peek,cache=key+(visible?hero.cards.join(''):'back')
+ hand.hidden=false
+ if(cache!==lastHero){
+  hand.innerHTML=visible?pair(hero.cards):pair([])+'<span class="peekLens">'+icon('eye')+'</span>'
+  hand.setAttribute('aria-pressed',String(visible))
+  hand.setAttribute('aria-label',visible?'Скрыть карты':'Посмотреть карты')
+  lastHero=cache
+ }
+ hand.classList.toggle('folded',!!hero.folded)
+ const h=scene.known?hint(hero.cards,g.board):null
+ scene.analysis=h
+ const detail=hero.folded?'Пас':h?(visible?h.detail:h.label):visible?'Ваши карты':'Смотреть карты'
+ label.hidden=false;label.disabled=false
+ const txt=esc(detail)+(h&&!hero.folded?icon('arrow'):'')
+ if(label.dataset.text!==txt||label.textContent.trim()!==detail){
+  label.dataset.text=txt;label.innerHTML=txt
+  if(h&&h.category&&!hero.folded&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+   label.animate([{opacity:.5,scale:'.94'},{opacity:1,scale:'1.06'},{scale:'1'}],{duration:460})
+ }
+ label.classList.toggle('known',!!h&&!hero.folded)
+ label.classList.toggle('made',!!h?.category&&!hero.folded)
+}
 export function paint(scene){
  const {me,room,game:g}=scene
  const playing=g!=null,handDone=g?.phase==='end'
@@ -47,7 +83,7 @@ export function paint(scene){
  const folk=[...people.slice(start),...people.slice(0,start)]
  const hero=people.find(p=>p.id===me.id)
  const places=hero||folk.length===6?positions[folk.length]:positions[folk.length+1].slice(1)
- const key=(room?.code||'local')+'-'+(g?.hand||0)
+ const key=(room?.code||scene.practiceId)+'-'+(g?.hand||0)
  let portraits='',badges='',tokens=''
  shown.clear()
  if(!hero&&room&&people.length<6)shown.set(me.id,0)
@@ -57,12 +93,12 @@ export function paint(scene){
   shown.set(p.id,pos)
   const cl='pos p'+pos+(p.folded?' folded':'')+(active?' active':'')+(won?' won':'')
   if(pos!==0)portraits+='<div class="person '+cl+'"><div class="model">'+portrait(p.avatar,p.color)+'</div></div>'
-  const status=won?'+'+num(p.win):p.folded?'Пас':p.allIn?'Олл-ин':p.last
+  const status=won? '+'+num(p.win):p.folded?'Пас':p.allIn?'Олл-ин':p.last
   const plaque='<span class="tagName">'+(mine?'Вы':esc(p.name))+(room&&p.bot?'<small>БОТ</small>':'')+'</span><span class="money"><span class="token"></span>'+num(p.stack)+'</span>'
   badges+='<div class="badge '+cl+'" style="--accent:'+accent+'">'+
-    (playing&&pos!==0&&!p.folded?'<div class="pocket '+(p.cards.length?'reveal':'')+'">'+pair(p.cards)+'</div>':'')+
+    (playing&&pos!==0&&!p.folded?'<div class="pocket">'+pair([])+'</div>':'')+
     '<div class="nameplate">'+(pos===0?'<span class="heroFace">'+portrait(p.avatar,p.color)+'</span>':'')+
-    '<span class="who">'+plaque+'</span>'+(active&&room?'<div class="timebar"></div>':'')+'</div>'+
+    '<span class="who">'+plaque+'</span>'+(active?'<div class="timebar"></div>':'')+'</div>'+
     (idx===g?.dealer?'<span class="dealer" title="Дилер">D</span>':'')+
     (status?'<div class="last">'+esc(status)+'</div>':'')+
     '</div>'
@@ -82,20 +118,18 @@ export function paint(scene){
     $('board').innerHTML=Array.from({length:5},(_,i)=>'<span class="slot '+(i>=prev&&i<g.board.length?'arrive':'')+'" style="--wait:'+Math.max(0,i-prev)*85+'ms">'+(g.board[i]?face(g.board[i]):'')+'</span>').join('')
     lastBoard=b
   }
-  const h=hero?.cards?.join('')||(!hero&&folk.length===6?'observer':'')
-  if(h!==lastHero||key!==stamp){$('hand').innerHTML=h?pair((hero||folk[0]).cards):'';lastHero=h}
-  $('hand').classList.toggle('folded',!!hero?.folded)
-  $('combo').textContent=hero?.folded?'Пас':hero?g.strength||'Ваши карты':'Наблюдение'
+  pocket(scene,hero,key)
   $('handInfo').innerHTML='Раздача №'+g.hand+'<b>'+stages[g.phase]+'</b>'
  }else{
-  $('hand').replaceChildren()
-  $('combo').textContent=''
+  pocket(scene,null,key)
   $('handInfo').textContent='Лобби'
  }
  stamp=key
  set('userPic',portrait(me.avatar,me.color))
  $('userName').textContent=me.name
- $('networkLabel').textContent=room?'За столом · '+room.members.length+'/6':'Играть с друзьями'
+ $('networkLabel').textContent=room?'Стол · '+room.members.length+'/6':'Лобби'
+ $('stakes').textContent=(room?.sb??25)+' / '+(room?.bb??50)
+ $('cash').textContent=num(me.balance??50000)
  $('modename').textContent=room?'Онлайн':'Тренировка'
  $('mode').classList.toggle('online',!!room)
  $('skyline').classList.toggle('mine',!!g?.legal)

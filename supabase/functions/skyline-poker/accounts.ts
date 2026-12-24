@@ -6,9 +6,12 @@ export type Account = {
   avatar: number;
   color: number;
   registered: boolean;
+  balance: number;
+  owned: number[];
+  item: number;
 };
 
-const fields = "id,name,avatar,color,registered";
+const fields = "id,name,avatar,color,registered,balance,owned,item";
 const encoder = new TextEncoder();
 const tokenFormat = /^[0-9a-f]{64}$/;
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
@@ -34,7 +37,7 @@ function guestName() {
 }
 
 // Never fetch password hashes into the application. PostgREST embeds only the
-// five public account fields through the session's foreign key.
+// selected profile fields through the session's foreign key.
 export async function findAccount(token: string): Promise<Account | null> {
   if (!tokenFormat.test(token)) return null;
   const now = encodeURIComponent(new Date().toISOString());
@@ -57,11 +60,24 @@ export async function account(
     }
     return { me: null };
   }
+  if (op === "buy" || op === "equip") {
+    const me = await findAccount(token);
+    if (!me) throw new Fail("Срок входа истёк. Войдите снова.", 401);
+    const item = body.item;
+    if (typeof item !== "number" || !Number.isInteger(item) || item < (op === "buy" ? 1 : 0) || item > 24) {
+      throw new Fail("Выберите предмет из магазина.");
+    }
+    const result = await db("rpc/sky_trade", "POST", { p_player: me.id, p_item: item, p_buy: op === "buy" });
+    if (result.status === "short") throw new Fail("На личном счёте мало фишек.", 409);
+    if (result.status === "unowned") throw new Fail("Сначала купите этот предмет.", 403);
+    if (result.status !== "ok" || !result.me?.id) throw new Fail("Не удалось выбрать предмет.", 400);
+    return { me: result.me };
+  }
   if (op === "profile") {
     const me = await findAccount(token);
     if (!me) throw new Fail("Срок входа истёк. Войдите снова.", 401);
     const patch: Partial<Account> = {
-      avatar: option(body.avatar, me.avatar, 7),
+      avatar: option(body.avatar, me.avatar, 15),
       color: option(body.color, me.color, 5),
     };
     if (!me.registered && body.name != null) patch.name = handle(body.name);
@@ -89,7 +105,7 @@ export async function account(
     p_name: name,
     p_handle: guest ? null : name.toLowerCase(),
     p_password: guest ? null : password,
-    p_avatar: option(body.avatar, 0, 7),
+    p_avatar: option(body.avatar, 0, 15),
     p_color: option(body.color, 0, 5),
     p_network: await digest("sky-network:" + (ip || "unknown")),
     p_token: await digest(fresh),
@@ -99,5 +115,7 @@ export async function account(
   if (result?.status === "taken") throw new Fail("Это имя занято. Выберите другое.", 409);
   if (result?.status === "denied") throw new Fail("Неверное имя или пароль.", 401);
   if (result?.status !== "ok" || !result.me?.id) throw new Fail("Не удалось войти. Повторите попытку.", 503);
-  return { me: result.me, token: fresh };
+  const me = await findAccount(fresh);
+  if (!me) throw new Fail("Сессия недоступна. Повторите вход.", 503);
+  return { me, token: fresh };
 }

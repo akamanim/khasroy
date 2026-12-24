@@ -6,23 +6,46 @@ import assert from 'node:assert/strict'
 import { setImmediate as yieldTurn } from 'node:timers/promises'
 let clock = Date.parse('2026-12-24T00:00:00Z'), clashes = 0, writes = 0
 Date.now = () => clock
-const rows = new Map()
+const rows = new Map(), balances = new Map()
+const balance=id=>balances.get(id)??50000
 globalThis.Deno = { env:{get:k=>({SUPABASE_URL:'https://mock.local',SUPABASE_SERVICE_ROLE_KEY:'mock'})[k]} }
 globalThis.fetch = async (url, init) => {
   const {origin,pathname,searchParams:q} = new URL(url)
   assert.equal(origin,'https://mock.local')
-  assert.equal(pathname,'/rest/v1/sky_rooms')
+
   assert.equal(init.headers.Prefer,'return=representation')
   assert.equal(init.headers.Authorization,'Bearer mock')
   const m = init.method
   const body = init.body ? JSON.parse(init.body) : null
   await yieldTurn()
+  if(pathname==='/rest/v1/rpc/sky_commit_room'){
+    assert.equal(m,'POST')
+    const {p_code:code,p_id:id,p_rev:rev,p_doc:doc,p_delta:delta,p_close:close}=body
+    const old=rows.get(code)
+    if((old?.rev??-1)!==rev){clashes++;return Response.json({status:'retry'})}
+    for(const [pid,amount] of Object.entries(delta)){
+      assert.match(pid,/^[a-f0-9-]{36}$/)
+      assert(Number.isSafeInteger(amount))
+      if(balance(pid)+amount<0)return Response.json({status:'short'})
+    }
+    for(const [pid,amount] of Object.entries(delta))balances.set(pid,balance(pid)+amount)
+    writes++
+    if(close)rows.delete(code)
+    else rows.set(code,{...doc,rev:rev+1,code,updated_at:new Date(clock).toISOString()})
+    return Response.json({status:'ok',balance:balance(id)})
+  }
+  if(pathname==='/rest/v1/sky_accounts'){
+    assert.equal(q.get('select'),'balance')
+    return Response.json([{balance:balance(q.get('id').slice(3))}])
+  }
+  assert.equal(pathname,'/rest/v1/sky_rooms')
   let found = Array.from(rows.values())
   for(const [field,expr] of q) {
     if(['limit','select','order'].includes(field)) continue
     const i=expr.indexOf('.'), op=expr.slice(0,i), value=expr.slice(i+1)
     found=found.filter(r=>{
       assert(field in r)
+      if(op==='cs')return r.state.members.some(p=>p.id===JSON.parse(value).members[0].id)
       if(op==='eq')return String(r[field])===value
       if(op==='gt'&&field==='updated_at')return Date.parse(r[field])>Date.parse(value)
       if(op==='lt')return Number(r[field])<Number(value)
@@ -31,25 +54,8 @@ globalThis.fetch = async (url, init) => {
   }
   if(q.has('order'))found.sort((a,b)=>b.updated_at.localeCompare(a.updated_at))
   if(q.has('limit'))found=found.slice(0,Number(q.get('limit')))
-  if(m==='DELETE'||m==='PATCH'){
-    assert.ok(q.has('rev')&&q.has('code'))
-    if(!found.length)clashes++
-    for(const r of found) {
-      writes++
-      if(m==='DELETE')rows.delete(r.code)
-      else {
-        assert.equal(r.rev+1,body.rev)
-        Object.assign(r,body)
-      }
-    }
-  }else if(m==='POST'){
-    writes++
-    assert.match(body.code,/^[A-Z2-9]{10}$/)
-    assert(!rows.has(body.code))
-    const row={rev:0,...body}
-    rows.set(row.code,row);found=[row]
-  }else assert.equal(m,'GET')
-  if(m!=='DELETE')for(const row of found){
+  assert.equal(m,'GET')
+  for(const row of found){
     assert.match(row.owner_id,/^[a-f0-9-]{36}$/)
     assert.ok(row.seats<=6&&row.seats>0)
     assert.equal(row.seats,row.state.members.length)
@@ -62,7 +68,7 @@ const {roomOp}=await import('../supabase/functions/skyline-poker/room.ts')
 const {Fail}=await import('../supabase/functions/skyline-poker/store.ts')
 const acc=(name,avatar=0)=>({id:crypto.randomUUID(),name,avatar,color:avatar%5,registered:true})
 const host=acc('Артур'),other=acc('Майя',1),third=acc('Фёдор',2),unknown=acc('Соня',3)
-const op=(me,verb,b={})=>roomOp(verb,b,me)
+const op=(me,verb,b={})=>roomOp(verb,b,{...me,balance:balance(me.id),item:me.item??0,owned:[]})
 const within=(code)=>(me,verb='poll',b={})=>op(me,verb,{code,...b})
 const denied=(p,status)=>assert.rejects(p,e=>e instanceof Fail&&e.status===status)
 const plus=n=>clock+=n
@@ -76,7 +82,7 @@ const assertView=(r,me)=>{
  assert(!g.players.some(p=>'acted'in p))
  for(const p of g.players){
    if(p.id===me.id)assert.equal(p.cards.length,2)
-   else if(g.phase!=='end'||p.folded)assert.deepEqual(p.cards,[])
+   else assert.deepEqual(p.cards,[])
  }
  if(g.turn<0||g.players[g.turn]?.id!==me.id)assert.equal(g.legal,null)
  else assert(g.legal)
@@ -86,7 +92,9 @@ const assertView=(r,me)=>{
  assert.equal(lobby.host,host.id);assert.equal(lobby.game,null)
  assert.equal(lobby.serial,0);assert.equal(lobby.members.length,1)
  assert.equal(lobby.members[0].stack,5000)
- assert.deepEqual(await op(other,'list'),{rooms:[{host:host.name,code,seats:1}]})
+ assert.deepEqual((await op(other,'list')).rooms,[{host:host.name,code,seats:1,bb:50,sb:25,buyin:5000,entry:5000,seconds:30,listed:true,playing:false,seated:false}])
+ assert.equal(lobby.balance,45000)
+ assert.equal((await op(host,'list')).myTables[0].stack,5000)
  await denied(f(other,'poll'),403)
  await denied(f(other,'chat',{text:'test'}),403)
  await denied(f(host,'deal',{serial:0}),400)
@@ -94,7 +102,7 @@ const assertView=(r,me)=>{
  let b=await op(other,'join',{code:'  '+code.toLowerCase()+'  '})
  assert.equal(b.members.length,2)
  assert.deepEqual(await f(other,'join'),b)
- assert.deepEqual(await f(host,'poll',{rev:b.rev}),{same:true,now:clock})
+ assert.deepEqual(await f(host,'poll',{rev:b.rev}),{same:true,now:clock,balance:balance(host.id)})
  await denied(f(other,'bot'),403)
  await denied(f(other,'deal',{serial:0}),403)
  const starts=await Promise.allSettled([f(host,'deal',{serial:0}),f(host,'deal',{serial:0})])
@@ -155,7 +163,13 @@ const assertView=(r,me)=>{
  }
  assert.equal(a.game.phase,'end')
  assert.equal(a.game.board.length,5)
- assert.equal(a.game.players.flatMap(p=>p.cards).length,4)
+ assert.equal(a.game.players.flatMap(p=>p.cards).length,2)
+ for (const person of [other,host,third])assertView(await f(person),person)
+ const hidden=await f(other,'peek',{hand:a.game.hand})
+ assert.deepEqual(hidden.game.players[0].cards,[])
+ const witness=await f(host)
+ assert.equal(witness.game.players[1].peekAt,clock)
+ assert.deepEqual(witness.game.players[1].cards,[])
  assert.equal(a.members.reduce((s,p)=>s+p.stack,0),15000)
  for(const p of a.game.players)assert.equal(p.stack,a.members.find(x=>x.id===p.id).stack)
  const second=await f(other,'deal',{serial:a.serial})
@@ -163,7 +177,7 @@ const assertView=(r,me)=>{
  assert.equal(second.game.players[second.game.turn].id,other.id)
  assertView(second,other)
  await denied(f(host,'deal',{serial:a.serial}),409)
- assert.deepEqual(await f(other,'leave'),{left:true})
+ assert.equal((await f(other,'leave')).left,true)
  const after=await f(third)
  assert.equal(after.game.players[1].folded,true);assert.equal(after.game.turn,2)
  await denied(f(other,'poll'),403)
@@ -176,7 +190,7 @@ const assertView=(r,me)=>{
 console.log('PASS Two humans, room discovery, permissions, private cards, duplicate deal and moves, concurrent chat, reactions, legal actions through river, waiting player, rotation, host transfer, deletion.')
 {
  const r=await op(host,'create'), f=within(r.code)
- assert.deepEqual(await op(other,'list'),{rooms:[]})
+ assert.deepEqual((await op(other,'list')).rooms,[])
  await f(other,'join')
  const current=await f(host,'deal',{serial:0})
  plus(30001)
@@ -212,7 +226,7 @@ console.log('PASS Private lobby, rejected late move with committed timeout, chec
  assert.equal(joined.length,5)
  const members=await f(host)
  assert.equal(new Set(members.members.map(p=>p.id)).size,6)
- assert.deepEqual(await op(other,'list'),{rooms:[]})
+ assert.deepEqual((await op(other,'list')).rooms,[])
  await denied(f(other,'join'),409)
  await denied(f(host,'bot'),400)
  const a=await f({...host,avatar:5,color:3,name:'Артём'})
@@ -235,8 +249,8 @@ console.log('PASS Five concurrent joins, six-seat limit, lobby filtering, profil
  const a=await f(host,'unbot');assert.equal(a.members.length,2);assert(a.members[1].bot)
  const b=await f(host,'deal',{serial:a.serial})
  const c=await f(host,'act',act(b,'call'))
- plus(1400);assert.deepEqual(await f(host,'poll',{rev:c.rev}),{same:true,now:clock})
- plus(1500)
+ plus(1050);assert.deepEqual(await f(host,'poll',{rev:c.rev}),{same:true,now:clock,balance:balance(host.id)})
+ plus(2000)
  const bots=await Promise.all([f(host),f(host),f(host)])
  assert(bots.every(d=>d.serial===c.serial+1))
  for(const d of bots)assertView(d,host)
@@ -257,7 +271,7 @@ assert(clashes>0)
  assert.equal(after.game.players[1].stack,4975)
  await denied(f(host,'act',act(first,'fold')),409)
  const back=await f(other,'join')
- assert.equal(back.members.find(x=>x.id===other.id).stack,4975)
+ assert.equal(back.members.find(x=>x.id===other.id).stack,5000)
  await f(host,'leave')
  await f(other,'leave')
 }
@@ -268,7 +282,7 @@ assert(clashes>0)
  const named=await f(alias)
  assert.equal(named.members[0].name,host.name)
  const prior=writes
- assert.deepEqual(await f(alias,'poll',{rev:named.rev}),{same:true,now:clock})
+ assert.deepEqual(await f(alias,'poll',{rev:named.rev}),{same:true,now:clock,balance:balance(host.id)})
  assert.equal(writes,prior)
  plus(1000)
  const chat=await f(alias,'chat',{text:'A'.repeat(139)+'👍👋'})
@@ -344,3 +358,140 @@ console.log('PASS Immediate off-turn departure, rejoin while folded/all-in, unch
  assert.equal(h.players.reduce((a,p)=>a+p.stack,0),15000)
 }
 console.log('PASS Multiple out-of-turn exits with orphaned contributions and zero committed by winner.')
+{
+ const a=acc('Хозяин',15), b=acc('Игрок',14), c=acc('Зритель')
+ for(const args of [{bb:21},{seconds:14},{bb:'20'},{seconds:30.5}])await denied(op(a,'create',args),400)
+ for(const bb of [10,20,50,100,200,500])for(const seconds of [15,30,45,60]){
+   const r=await op(a,'create',{bb,seconds,listed:true,buyin:1,stack:1})
+   const f=within(r.code)
+   assert.equal(r.buyin,100*bb)
+   assert.equal(r.balance,50000-100*bb)
+   const listed=(await op(b,'list')).rooms.find(row=>row.code===r.code)
+   assert.equal(listed.seconds,seconds);assert.equal(listed.sb,bb/2);assert.equal(listed.bb,bb)
+   const info=await f(b,'info')
+   assert.equal(info.seated,false);assert.equal(info.balance,50000)
+   assert(!('state' in info||'game' in info||'chat' in info))
+   const double=await Promise.all([f(b,'join'),f(b,'join')])
+   assert(double.every(row=>row.balance===50000-100*bb))
+   assert.equal(balance(b.id),50000-100*bb)
+   const g=await f(a,'deal',{serial:0})
+   assert.equal(g.game.deadline,clock+seconds*1000)
+   assert.equal(g.game.players[0].avatar,15)
+   assert.equal(g.game.pot,bb*1.5);assert.equal(g.game.legal.min,bb*2)
+   assert.equal(g.game.strength.length>0,true)
+   const peek=await f(b,'peek',{hand:g.game.hand})
+   assert.equal(peek.serial,g.serial)
+   const observed=await f(a)
+   assert.equal(observed.game.players[1].peekAt,clock)
+   assert.equal(observed.members[1].peekAt,clock)
+   assert.deepEqual(observed.game.players[1].cards,[])
+   assertView(observed,a)
+   await denied(f(c,'peek',{hand:1}),403)
+   plus(450)
+   const again=await f(b,'peek',{hand:g.game.hand})
+   assert.equal(again.game.players[1].peekAt,clock)
+   assert.equal(again.game.deadline,g.game.deadline)
+   const emoted=await f(b,'chat',{reaction:13})
+   assert.equal(emoted.chat.at(-1).reaction,13)
+   const styled=await f({...a,item:24})
+   assert.equal(styled.members[0].item,24)
+   assert.equal(styled.game.players[0].item,24)
+   const x=await f(a,'act',act(g,'fold'))
+   assert.equal(x.game.phase,'end');assert.equal(x.game.event.action,'fold')
+   const n=await f(b,'deal',{serial:x.serial})
+   assert.equal(n.game.bb,bb);assert.equal(n.game.deadline,clock+seconds*1000)
+   assert.equal(n.game.players[1].peekAt,0);assert.equal(n.game.event,null)
+   plus(seconds*1000)
+   await f(b)
+   await f(a,'leave')
+   await f(b,'leave')
+   assert.equal(balance(a.id),50000);assert.equal(balance(b.id),50000)
+   assert.equal(rows.has(r.code),false)
+ }
+}
+console.log('PASS All 24 blind/time configurations, duplicate join without duplicate buy-in, room preview, item, silent peek without card leaks, 14 reactions, dealer and timeout rotation, balanced exit.')
+{
+ const a=acc('Лев'), b=acc('Аня'), c=acc('Эрик')
+ const list=await Promise.allSettled([op(a,'create',{bb:500}),op(a,'create',{bb:500})])
+ assert.equal(list.filter(x=>x.status==='fulfilled').length,1);assert.equal(balance(a.id),0)
+ const r=list.find(x=>x.status==='fulfilled').value
+ const f=within(r.code)
+ await f(b,'join');await f(c,'join')
+ const g=await f(a,'deal',{serial:0})
+ const x=await f(a,'act',act(g,'raise',1500))
+ await f(a,'leave')
+ assert.equal(balance(a.id),48500)
+ assert.equal((await f(a,'info')).entry,48500)
+ const back=await f(a,'join')
+ assert.equal(balance(a.id),0);assert.equal(back.game.players[0].stack,48500)
+ await f(a,'leave')
+ assert.equal(balance(a.id),48500)
+ const ready=await f(b)
+ const y=await f(b,'act',act(ready,'fold'))
+ assert.equal(y.game.phase,'end')
+ assert.equal(balance(a.id),49500) // uncalled part of the raise returned after departure
+ await f(b,'leave');await f(c,'leave')
+ assert.equal([a,b,c].reduce((s,p)=>s+balance(p.id),0),150000)
+}
+console.log('PASS Concurrent creates cannot overdraw. Rejoining an unfinished hand, uncalled bet refund and departure pay correctly.')
+{
+ const a=acc('Весна'), b=acc('Лето'), c=acc('Осень')
+ const r=await op(a,'create',{bb:100}),f=within(r.code)
+ await f(b,'join');await f(c,'join')
+ const g=await f(a,'deal',{serial:0})
+ await denied(f(a,'rebuy'),409)
+ const allin=await f(a,'act',act(g,'allin'))
+ await f(a,'leave')
+ assert.equal(balance(a.id),40000)
+ const after=await f(b,'act',act(allin,'fold'))
+ const end=await f(c,'act',act(after,'fold'))
+ assert.equal(end.game.phase,'end')
+ assert.equal(balance(a.id),50150)
+ await f(b,'leave');await f(c,'leave')
+ assert.equal([a,b,c].reduce((s,p)=>s+balance(p.id),0),150000)
+}
+console.log('PASS Absent all-in winner is paid exactly once.')
+{
+ const a=acc('Светлана'), b=acc('Елена'), c=acc('Катя')
+ const r=await op(a,'create',{bb:20}),f=within(r.code)
+ await f(b,'join');await f(c,'join')
+ const g=await f(a,'deal',{serial:0})
+ // Set a deterministic river with a winner, leaving two busted seats.
+ const s=rows.get(r.code).state.game
+ s.players[0].cards=['As','Ad'];s.players[1].cards=['Qs','Qd'];s.players[2].cards=['Ks','Kd']
+ s.deck=['5c','Th','7h','4c','9d','2h','3h','4s']
+ const bet=await f(a,'act',act(g,'allin'))
+ const call=await f(b,'act',act(bet,'call'))
+ const end=await f(c,'act',act(call,'call'))
+ assert.equal(end.game.players[0].stack,6000)
+ await denied(f(a,'deal',{serial:end.serial}),400)
+ const rebuys=await Promise.allSettled([f(b,'rebuy'),f(b,'rebuy')])
+ assert.equal(rebuys.filter(r=>r.status==='fulfilled').length,1)
+ assert.equal(balance(b.id),46000)
+ const active=await f(a,'deal',{serial:end.serial})
+ assert.equal(active.game.players.length,2)
+ assert.equal(active.members.length,3)
+ assert.equal(active.game.players.some(p=>p.id===c.id),false)
+ assert.equal(active.game.players.find(p=>p.id===b.id).stack<2000,true)
+ await f(c,'leave');await f(a,'leave');await f(b,'leave')
+ assert.equal([a,b,c].reduce((s,p)=>s+balance(p.id),0),150000)
+}
+console.log('PASS Busted players can wait or rebuy with personal funds, duplicate rebuy only debits once.')
+{
+ const a=acc('Вчера'),b=acc('Сегодня')
+ const r=await op(a,'create',{bb:50}),f=within(r.code)
+ await f(b,'join')
+ const g=await f(a,'deal',{serial:0})
+ const raised=await f(a,'act',act(g,'raise',300))
+ assert.equal(raised.game.pot,350)
+ assert.deepEqual(rows.get(r.code).state.reserve,{[a.id]:5000,[b.id]:5000})
+ plus(91000)
+ const alive=await f(a)
+ assert.equal(alive.members.length,1)
+ assert.equal(balance(b.id),49950)
+ assert.deepEqual(rows.get(r.code).state.reserve,{[a.id]:5050})
+ const exits=await Promise.allSettled([f(a,'leave'),f(a,'leave')])
+ assert.equal(exits.filter(x=>x.status==='fulfilled').length,1)
+ assert.equal(balance(a.id),50050)
+}
+console.log('PASS Stale seat payouts, abandoned room refund snapshot, duplicate departures.')

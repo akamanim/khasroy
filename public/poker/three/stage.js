@@ -5,8 +5,8 @@ import {actor} from './actors.js'
 
 const $=id=>document.getElementById(id)
 const seconds=()=>performance.now()*.001
-const actions=['clap','laugh','cool','think','wow','fire','respect','angry']
-const traits=['Ровный темп · меняет тактику','Наблюдает и ждёт сильную руку','Терпеливый стратег','Быстро поднимает ставку','Играет сдержанно, любит ловушки','Уверенный блеф','Рискует и играет быстро','Спокойно оценивает шансы']
+const actions=['clap','laugh','cool','think','wow','fire','respect','angry','wave','shrug','heart','shush','facepalm','salute']
+const traits=['Ровный темп · меняет тактику','Наблюдает и ждёт сильную руку','Терпеливый стратег','Быстро поднимает ставку','Играет сдержанно, любит ловушки','Уверенный блеф','Рискует и играет быстро','Спокойно оценивает шансы','Часто уравнивает ставки','Дожидается своего момента','Может неожиданно блефовать','Осторожно выбирает руки','Играет смело и быстро','Меняет ритм игры','Бережёт фишки','Любит крупные ставки']
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const prefer=()=>{try{return localStorage.getItem('sky.director')!=='off'}catch{return true}}
 async function renderer(canvas,small=false){
@@ -82,12 +82,12 @@ export async function stage({where,toast}){
   const g=scene.game,people=g?g.players:scene.room?.members
   if(!people?.length)return
   const players=people.map(p=>({...p,pos:where(p.id)})).filter(p=>p.pos!=null)
-  const key=(scene.room?.code||'practice')+'-'+(g?.hand||0)
+  const key=(scene.room?.code||scene.practiceId)+'-'+(g?.hand||0)
   if(key!==lastHand){
    if(until||focus)reset()
    lastHand=key;clearTimeout(timer)
   }
-  const award=w.sync({game:g,players,key,me:scene.me.id},seconds())
+  const award=w.sync({game:g,players,key,me:scene.me.id,now:Date.now()+scene.offset},seconds())
   actors=players
   if(focus&&!w.users.has(focus))reset()
   lastLabels.clear()
@@ -204,7 +204,7 @@ export async function stage({where,toast}){
    }
    raf=requestAnimationFrame(step)
   }catch(e){
-   locked=true;console.warn('Skyline 3D:',e)
+   locked=true;console.warn('Khasroy Poker 3D:',e)
    ui.onFail?.()
    toast('Перешли на облегчённый стол. Партия продолжается.')
   }
@@ -312,12 +312,12 @@ export async function stage({where,toast}){
   target.replaceChildren(thumbnail,desc,anim)
   picking={target,scene,cam,figure,since:seconds(),yaw:-.15,action:'idle'}
   let start=null,which=0
-  anim.onclick=()=>{picking.since=seconds();picking.action=['win','clap','laugh','think','wow','respect','lose'][which++%7]}
+  anim.onclick=()=>{picking.since=seconds();picking.action=['win','peek',...actions,'lose'][which++%17]}
   thumbnail.onpointerdown=e=>{start={x:e.clientX,yaw:picking.yaw};thumbnail.setPointerCapture(e.pointerId)}
   thumbnail.onpointermove=e=>{if(start)picking.yaw=start.yaw+(e.clientX-start.x)*.017}
   thumbnail.onpointerup=thumbnail.onpointercancel=()=>{start=null}
   return true
  }
- const ui={sync,showAvatar,select,start,reaction}
+ const ui={sync,showAvatar,select,start,reaction,peek:id=>w.motion(id,'peek',seconds())}
  return ui
 }
