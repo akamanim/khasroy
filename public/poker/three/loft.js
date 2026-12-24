@@ -1,5 +1,6 @@
 import * as T from './three.js'
 import {batch} from './batch.js'
+import {skyline} from './skyline.js'
 import {penthouse} from './penthouse.js'
 const PI=Math.PI, tau=2*PI
 export const point=(x,y,z)=>new T.Vector3(x,y,z)
@@ -71,6 +72,7 @@ function rug(c,w,h){
  }
 }
 export function loft(scene){
+ scene.add(skyline())
  const floor=new T.Mesh(new T.CircleGeometry(4.43,80),new T.MeshBasicMaterial({map:texture(1536,1536,rug)}))
  floor.rotation.x=-PI/2;floor.position.y=-.9;scene.add(floor)
  contact(scene,0,-.896,0,6.1,5,.93)

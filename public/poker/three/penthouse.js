@@ -494,14 +494,10 @@ export function penthouse(scene,texture,contact,halo){
  }
  const bloom=new T.MeshBasicMaterial({map:halo,transparent:true,opacity:.57,depthWrite:false,blending:T.AdditiveBlending})
  const flooring=new T.PlaneGeometry(1,1,8,6)
- const deck=put(scene,flooring,make(1040,736,parquet),0,-.914,(depth-radius)/2,depth*2,depth+radius,1)
+ // The floor meets the foot of the glass wall, including the two corner bays.
+ const deck=put(scene,flooring,make(1040,736,parquet),0,-.914,0,depth*2,depth*2,1)
  deck.rotation.x=-PI/2
  deck.name='Parquet'
- // Continue the floor under the viewer in the reverse shot while preserving
- // the original line of glass beyond the front edge of the circular rug.
- const apron=put(scene,flooring,deck.material.clone(),0,-.915,-radius-4,14,8,1)
- apron.material.transparent=true;apron.material.depthWrite=false
- apron.rotation.x=-PI/2
  const sections=[]
  for(let n=-2;n<=2;n++){
   const a=n*PI/4
@@ -539,8 +535,6 @@ export function penthouse(scene,texture,contact,halo){
  return (forward,time)=>{
   const len=Math.hypot(forward.x,forward.z)||1
   const limit=-.38*len
-  apron.material.opacity=Math.min(1,Math.max(0,forward.z/len*4))
-  apron.visible=apron.material.opacity>0
   for(const {g,guests,flames,x,z} of sections){
    g.visible=x*forward.x+z*forward.z>limit
    if(!g.visible)continue

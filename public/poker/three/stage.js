@@ -2,6 +2,7 @@ import * as T from './three.js'
 import {world,disposeFigure} from './world.js'
 import {lighting,point,clamp} from './loft.js'
 import {actor} from './actors.js'
+import {preparePigments} from './pigments.js'
 import {fx,speech,stopShuffle} from '../audio.js'
 
 const $=id=>document.getElementById(id)
@@ -26,7 +27,7 @@ const px=n=>Math.round(n)+'px'
 const clock=(el,visible)=>{if(el.hidden===visible)el.hidden=!visible}
 export async function stage({where,toast}){
  const canvas=$('world'),panel=$('cameraPanel'),room=$('arena')
- const paint=await renderer(canvas)
+ const [paint]=await Promise.all([renderer(canvas),preparePigments()])
  const gpu=paint.kind==='gpu',w=world({gpu,sound:fx})
  if(gpu){
   paint.shadowMap.enabled=true;paint.shadowMap.type=T.PCFSoftShadowMap
@@ -37,7 +38,7 @@ export async function stage({where,toast}){
  }
  let size='',width,height,mobile=false,rot=0,pitch=28,zoom=1,manual=false,focus='',until=0,timer,shotAt=0
  let orbit=0,orbitZoom=1,orbitPitch=28,spin=0
- let state,prev=0,raf=0,lastCamera='',actors=[],thumbnail,preview,picking,slow=0,ratio=1
+ let state,prev=0,raf=0,actors=[],thumbnail,preview,picking,slow=0,ratio=1
  let lastHand='',locked=false,spotlight='',skipEnding=false
  const automatic=()=>!motion.matches&&$('cinematic').checked
  const lastLabels=new Map()
@@ -150,12 +151,6 @@ export async function stage({where,toast}){
   if(cut){
    const caption=focus==='@lia'?'Лия · Дилер':(spotlight?'♛  ':'')+detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
    if($('closeTag').textContent!==caption)$('closeTag').textContent=caption
-  }
-  const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:orbit
-  const panorama=(50+Math.sin(angle)*43).toFixed(1)+'%'
-  if(lastCamera!==panorama){
-   document.body.style.setProperty('--pan',panorama)
-   lastCamera=panorama
   }
   const markers=[],r=mobile?42:Math.min(86,Math.max(58,width*.067))
   for(const [id,u] of w.users){

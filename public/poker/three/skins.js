@@ -1,6 +1,38 @@
 import * as T from './three.js'
 import {batch} from './batch.js'
 
+// Fold the upper locks and pins under the tilted band in its local space.
+// The rig creates fresh meshes for each outfit. Leave the cranium, eyes,
+// expressions and everything below the hairline in their original positions.
+function fitBand(head,hat,crown){
+ const model=head.children[0]
+ model.updateMatrix();hat.updateMatrix()
+ const toHat=hat.matrix.clone().invert().multiply(model.matrix)
+ const toHead=toHat.clone().invert(),v=new T.Vector3()
+ for(const mesh of [model.children[0],model.children[2]]){
+  const geometry=mesh?.geometry
+  if(!geometry||mesh.name==='Facial planes'||geometry.attributes.position.usage===T.DynamicDrawUsage)continue
+  const p=geometry.attributes.position
+  for(let j=0;j<p.count;j++){
+   if(p.getY(j)<292)continue
+   v.fromBufferAttribute(p,j).applyMatrix4(toHat)
+   if(v.y<=325)continue
+   if(v.y>400)v.y=400+(v.y-400)*(crown?.62:.72)
+   const radius=Math.hypot(v.x,(v.z+14)/1.12)
+   const limit=crown?206:219-.25*Math.max(0,v.y-398)
+   if(radius>limit){
+    const f=T.MathUtils.smoothstep(v.y,325,crown?374:385)
+    const k=1+f*(limit/radius-1)
+    v.x*=k;v.z=(v.z+14)*k-14
+   }
+   v.applyMatrix4(toHead)
+   p.setXYZ(j,v.x,v.y,v.z)
+  }
+  p.needsUpdate=true
+  geometry.computeVertexNormals()
+ }
+}
+
 // These pieces move with the existing neck rig. Units here are millimetres.
 export function dress({head},skin,index){
  const hat=new T.Group()
@@ -116,5 +148,6 @@ export function dress({head},skin,index){
   stone(gold,186,426,139,21,30,24)
   hat.rotation.set(.042,0,-.062)
  }
+ if(skin===1||skin===4)fitBand(head,hat,skin===1)
  batch(hat)
 }

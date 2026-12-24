@@ -8,8 +8,8 @@ import {grasp} from './chip-motion.js'
 // Positive z points toward the pot. All poses use the same landmarks.
 const skin=[0xc68964,0xe5ab87,0xd39a78,0x8e5138,0xf0ad86,0xae704d,0xe8af8f,0xac6e49,
  0xd99e77,0xe6ad81,0x8b4e39,0xe1aa88,0xffc59d,0xba7c57,0xc68c6a,0xe5a481]
-const neutral=[0x182843,0xa11232,0x253857,0xf3dfbc,0x08594f,0x721837,0x193646,0x443046,
- 0x085479,0x674336,0xd97825,0x155048,0xf7e6d5,0x272236,0x62358a,0x8d1035]
+const neutral=[0x171f38,0x921635,0x243451,0xe6c89f,0x12453f,0x641834,0x142f43,0x402539,
+ 0x045750,0x623a36,0xb25a21,0x0c4847,0xeacebb,0x241f2e,0x4b2e78,0x861031]
 const colors=[null,0x06836b,0x225fae,0x7846ae,0xc62950,0xf6dfc6]
 const gold=0xffbd50,steel=0xbedaff,white=0xf6eee5,ink=0x191830
 const accent=[gold,0xffc873,0xaccfff,0xe12448,0x5ce6bc,0xe6a952,steel,0xefa94b,
@@ -66,6 +66,24 @@ function cloth(rows,n,tones){
   }
  }
  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ return g
+}
+
+// Paint a broken edge light into the existing yarn surface. Both the normal
+// and the highlight follow the sleeve when the player's arm turns.
+function twill(rows,n,tones,cuff=false){
+ const g=cloth(rows,n,tones),{position:p,color:c}=g.attributes
+ for(let i=0;i<p.count;i++){
+  const j=Math.floor(i/n),a=2*PI*(i%n)/n
+  const bias=sin(3*a+j*.64),rib=cos(7*a-j*.31),lift=max(0,rib)**5
+  const v=tones[j]*(.85+.17*bias+.48*lift-.095*cos(5*a+j*.84))
+  c.setXYZ(i,v*.985,v,v*(1+.16*lift)+.035)
+  if(cuff&&j>1&&j<rows.length-2){
+   const fold=.0045*cos(a*2+j*.88)*sin(PI*j/(rows.length-1))
+   p.setXYZ(i,p.getX(i)+fold*sin(a),p.getY(i)+.006*sin(a+j*.55),p.getZ(i)+fold*cos(a))
+  }
+ }
+ if(cuff)g.computeVertexNormals()
  return g
 }
 
@@ -182,9 +200,11 @@ function tailoring(g,section,{mesh,line}){
    const [y,a,b,r=depth]=rows[j]
    for(let k=0;k<=cols;k++){
     const f=k/cols,x=mix(s>0?a:-b,s>0?b:-a,f)
-    const t=roll?1+roll*(.58*sin(f*PI)-.39):1
-    pos.push(x,y,surface(x,y,r+.011*roll*sin(f*PI)))
-    tones.push(t,t,t)
+    const arc=sin(f*PI),edge=max(0,1-abs(f-.28-.06*sin(j*.91))*5)
+    const light=roll*(.4*arc+.62*edge-.41+.078*sin(j*1.8+f*5))
+    const t=max(.24,1+light)
+    pos.push(x,y,surface(x,y,r+roll*(.008*arc+.003*edge)))
+    tones.push(t,t,t+.12*roll*edge)
     if(j&&k){
      const p=j*(cols+1)+k
      ix.push(p-cols-2,p-cols-1,p,p-cols-2,p,p-1)
@@ -198,16 +218,102 @@ function tailoring(g,section,{mesh,line}){
  return {surface,trim,panel}
 }
 
+// The open neckline blends the chest into the curved neck. Follow the two
+// different radii here rather than closing the fabric with a horizontal cap.
+function neckline(g,skinHex,rows,mesh,surface,neck){
+ const xyz=[],indices=[],rgb=[]
+ const start=rows.length
+ const shawl=neck<.1
+ const rings=[[.463,shawl?.153:.119,.024,.122,.94],[.479,shawl?.115:.118,.026,.112,.92],
+  [.499,neck*1.01,.028,.106,.89],[.517,neck*.951,.029,.102,.88],
+  [.553,neck*.936,.03,.096,.72],[.608,neck*.99,.038,.104,.43],
+  [.68,neck*1.14,.05,.112,.58]]
+ for(const [j,[y,w,depth,curve,shade=1]] of rows.concat(rings).entries()){
+  const at=xyz.length/3,sections=j<start?16:32
+  for(let k=0;k<=sections;k++){
+   const t=(k-8)*PI/16,u=sin(t),x=w*u
+   const front=shawl&&j<start+2&&cos(t)>0?cos(t)**.23:cos(t)
+   const z=curve?depth+curve*front:surface(x,y,depth)
+   const v=shade*(1-.085*u*u+.052*sin(4*u+j*.22))
+   rgb.push(v,v,v);xyz.push(x,y,z)
+   const n=at+k
+   if(j&&k&&(k<=16||j>start)){
+    const prev=n-(j>start?33:17)
+    indices.push(prev-1,prev,n,prev-1,n,n-1)
+   }
+  }
+ }
+ const piece=shape(xyz,indices)
+ piece.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ mesh(g,piece,skinHex)
+}
+
+// Bias-cut satin. The strips trace the same underlying body sections as the
+// neckline, with a narrow lip and individually shaded folds below the bust.
+function eveningDress(g,suit,skinHex,{mesh,orb},{surface,trim,panel}){
+ const deep=tint(suit,.41),mint=tint(suit,1.96)
+ const front=[[.285,.018,.009],[.310,.091,.009],[.37,.139,.009],[.405,.157,.009],
+  [.442,.159,.009],[.463,.133,.017],[.479,.101,.027]]
+ neckline(g,skinHex,front.slice(0,5),mesh,surface,.093)
+ for(const side of [-1,1]){
+  const edge=front.map(([y,x])=>[side*x,y])
+  edge[edge.length-1][2]=.106
+  trim(deep,edge,.008,false,.012)
+  trim(mint,edge,.004,false,.019)
+  trim(0xc99248,edge.slice(1),.002,true,.022)
+  trim(deep,[[side*.02,.286],[side*.007,.282],[0,.282]],.005,false,.014)
+  // Roll the silk over the shoulder and taper towards the waist.
+  panel(tint(suit,.76),[[.104,.055,.06],[.18,.067,.114],[.214,.063,.142],
+   [.269,.036,.171],[.31,.084,.193],[.37,.135,.231],[.405,.152,.249],
+   [.442,.154,.231],[.463,.13,.172],[.479,.099,.126]],.013,side,9,1.2)
+  panel(tint(skinHex,.79),[[.398,.026,.027],[.411,.056,.082],[.42,.115,.12]],.012,side,4)
+  panel(tint(skinHex,1.18),[[.405,.045,.047],[.417,.068,.093],[.423,.117,.125]],.014,side,4)
+ }
+ for(let fold=0;fold<5;fold++){
+  const positions=[],indices=[],colors=[]
+  for(let j=0;j<=16;j++){
+   const u=j/16,x=.398*u-.199,tip=sin(PI*u)
+   const h=.193+.102*u*u-.034*fold+.011*fold*u
+   for(let k=0;k<4;k++){
+    const y=h+.036*tip*k/3,z=surface(x,y,.031*tip**.29+.014*tip*sin(k*PI/3))
+    const v=[.29,.86,1.46,.47][k]+.18*sin(u*10-1.56*fold)
+    positions.push(x,y,z);colors.push(.86*v,v,v+.04)
+    const base=4*j+k
+    if(j&&k)indices.push(base-5,base-1,base,base-5,base,base-4)
+   }
+  }
+  const foldMesh=shape(positions,indices)
+  foldMesh.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  mesh(g,foldMesh,suit)
+ }
+ const chain=[[-.109,.494,.069],[-.109,.471,.143],[-.096,.423],[-.079,.396],[-.046,.369],[0,.35],
+  [.046,.369],[.079,.396],[.096,.423],[.109,.471,.143],[.109,.494,.069]]
+ trim(0xe1a35a,chain,.0031,true,.027)
+ const z=surface(0,.332,.036)
+ const drop=mesh(g,new T.OctahedronGeometry(1),gold,true)
+ drop.scale.set(.023,.033,.014);drop.position.set(0,.33,z)
+ const emerald=mesh(g,new T.OctahedronGeometry(1),0x078776)
+ emerald.scale.set(.017,.027,.01);emerald.position.set(0,.33,z+.008)
+ orb(g,0xbbfff2,-.004,.336,z+.016,.003,.005,.003)
+ for(const s of [-1,1]){
+  const side=s*.204
+  const brooch=mesh(g,new T.OctahedronGeometry(1),gold,true)
+  brooch.scale.set(.013,.025,.008);brooch.position.set(side,.407,surface(side,.407,.041))
+  brooch.rotation.z=-s*.356
+  orb(g,0x28bfae,side,.407,brooch.position.z+.007,.007,.012,.005)
+ }
+}
+
 function suitModel(g,i,suit,width,femme,tools){
  const {mesh,orb,line}=tools,skinHex=skin[i],jewel=accent[i]
  const accents=[6,9,12,14].includes(i)?steel:gold
  const formal=[2,3,5,7,9,11].includes(i)
- const shawl=[1,4,8,10,12,15].includes(i)
+ const shawl=[1,4,10,12,15].includes(i)
  const biker=[6,13,14].includes(i)
  const pale=suit===colors[5]||suit===neutral[3]||suit===neutral[12]
- const lapel=suit===neutral[i]?[0x0a1b33,0x7c0b2b,0x17243f,0x4a192b,0x003c33,0x200e22,0x0b1827,0x2a1730,
-  0x003355,0x362024,0x272445,0x093939,0x301932,0x18192b,0x231738,0x5f0c25][i]:tint(suit,pale?.73:shawl?.53:1.42)
- const inner=[0x0c1227,0x7c0d2c,white,ink,0x072421,0xf1dace,0x1c2639,white,0x0f1f35,
+ const lapel=suit===neutral[i]?[0x233051,0x7c0b2b,0x17243f,0x4a192b,0x003c33,0x200e22,0x0b1827,0x2a1730,
+  0x00362c,0x362024,0x272445,0x093939,0x301932,0x18192b,0x231738,0x5f0c25][i]:tint(suit,pale?.73:shawl?.53:1.42)
+ const inner=[0x0b0d1a,0x7c0d2c,white,ink,0x072421,0xf1dace,0x1c2639,white,0x0f1f35,
   0xfadcbf,0x191b34,white,0xffefdf,0x19132c,0x171528,0x380f29][i]
  const broad=[3,5,11,13].includes(i)
  const waist=femme?.207:broad?.281:.242
@@ -218,32 +324,33 @@ function suitModel(g,i,suit,width,femme,tools){
   [.214,chest-.023,femme?.216:.206,.026],
   [.269,chest-.008,femme?.218:.207,.026],
   [.31,chest,femme?.206:.196,.02],[.37,chest+.024,.175,.013],
-  [.405,chest+.017,.155,.009],[.442,chest-.013,.128,.006],
+  [.405,chest+(femme?.024:.048),.155,.009],[.442,chest+(femme?0:.036),.128,.006],
   [.463,.217,.118,.004],[.479,.142,.1,.008]
  ].map(([y,w,r,z])=>[y,w*width,r,z])
- mesh(g,cloth(section,32,[.58,.69,.67,.8,.96,1.03,1.12,1.05,.95,.88,.85,.72,.6]),suit)
+ mesh(g,twill(section,36,[.58,.69,.67,.8,.96,1.03,1.12,1.05,.95,1.09,1.19,1.01,.67]),suit)
  const {surface,trim,panel}=tailoring(g,section,tools)
  const neck=femme?.093:broad?.127:.111
- mesh(g,cloth([[.399,neck*1.25,.095,.011],[.448,neck*1.12,.1,.016],
-    [.478,neck*(femme?1.18:1.02),femme?.119:.103,.024],
-    [.491,neck*1.03,.105,.026],
+ if(i!==8&&i!==0)mesh(g,cloth([[.399,neck*1.25,.095,.011],[.448,neck*1.12,.1,.016],
+    [.478,neck*(femme?1.23:1.17),femme?.105:.109,.024],
+    [.491,neck*1.08,.104,.026],
     [.511,neck*.963,.102,.029],[.553,neck*.936,.096,.03],[.608,neck*.99,.104,.038],
-    [.68,neck*1.14,.112,.05]],20,[.86,.83,.93,.98,1,.82,.56,.65]),skinHex)
+    [.68,neck*1.14,.112,.05]],24,[.86,.83,.88,.91,.92,.72,.43,.58]),skinHex)
+ if(i===8)return eveningDress(g,suit,skinHex,tools,{surface,trim,panel})
  // Shirts curve around the sternum instead of a flat V on top of the jacket.
  panel(inner,[[.012,-.007,.007],[.088,-.051,.051],[.165,-.081,.081],[.214,-.094,.094],
   [.269,-.113,.113],[.31,-.12,.12],[.37,-.135,.135],[.405,-.141,.141],
-  [.442,-.136,.136],[.463,-.117,.117],[.479,-.09,.09]],.011,1,10,.44)
+  [.442,-.136,.136],[.463,-.117,.117],[.479,-.09,.09]].slice(0,i===0?8:11),.011,1,10,.44)
  if(femme){
-  const u=[1,8,14].includes(i)?.321:.35
+  const u=[1,14].includes(i)?.321:.35
   panel(skinHex,[[u,-.016,.016],[u+.013,-.071,.071],[u+.034,-.11,.11],[.405,-.117,.117],
     [.442,-.122,.122],[.463,-.114,.114],[.479,-.094,.094]],.02,1,10,.2)
   trim(tint(inner,.66),[[-.106,u+.025],[-.068,u+.008],[0,u-.004],[.068,u+.008],[.106,u+.025]],.009,false,.018)
   trim(accents,[[-.103,u+.029],[-.068,u+.012],[0,u],[.068,u+.012],[.103,u+.029]],.0036,true,.026)
- }else if(!formal){
+ }else if(!formal&&i!==0){
   mesh(g,cloth([[.404,.152,.118,.024],[.438,.148,.127,.019],[.464,.142,.131,.016],
    [.479,neck+.021,.12,.018],[.497,neck+.017,.12,.018],[.508,neck+.014,.115,.019]],24,[.67,1,.83,.74,1,.73]),inner)
  }else{
-  const pos=[],ix=[],gap=(i===2||i===3)?.46:0
+  const pos=[],ix=[],gap=i===0?.785:(i===2||i===3)?.46:0
   for(const [j,y] of [.425,.472,.505].entries()){
    const w=neck+[.038,.024,.013][j],d=[.131,.125,.115][j]
    for(let k=0;k<=20;k++){
@@ -254,7 +361,7 @@ function suitModel(g,i,suit,width,femme,tools){
   }
   mesh(g,shape(pos,ix),inner)
  }
- const lapelSize=biker?.224:femme?.194:broad?.268:.237
+ const lapelSize=biker?.224:femme?.194:broad?.268:i===0?.253:.237
  for(const s of [-1,1]){
   if(i===2||i===11||i===9){
    for(const xx of [.146,.185,.224,.263]){
@@ -277,8 +384,21 @@ function suitModel(g,i,suit,width,femme,tools){
   trim(tint(lapel,1.6),outer,.0026,false,.021)
   const innerEdge=shape.slice(1).map(([y,x])=>[x*s,y])
   trim(tint(lapel,.44),innerEdge,.005,false,.021)
-  if(shawl||i===0||i===5)trim(pale?0xc69364:accents,innerEdge,.0023,true,.025)
-  if(formal){
+  if(shawl||i===5)trim(pale?0xc69364:accents,innerEdge,.0023,true,.025)
+  // Faceted shoulder seam and back-lit lapel notch.
+  if(!shawl&&!biker){
+   const shine=tint(lapel,2.16)
+   panel(shine,[[.359,lapelSize-.057,lapelSize+.007],[.368,lapelSize-.05,lapelSize-.044]],.027,s,3)
+   panel(tint(suit,pale?1.07:1.72),[[.409,.301,.307],[.437,.19,.322],[.442,.192,.275],[.456,.178,.19]],.012,s,4,.57)
+   panel(tint(suit,pale?.7:.42),[[.226,.208,.215],[.292,.26,.299],[.357,.281,.296],[.416,.311,.315]],.009,s,4,.5)
+  }
+  if(i===0){
+   panel(0x192037,[[.308,.102,.109],[.343,.079,.121],[.37,.051,.13],[.405,.059,.14],
+    [.436,.068,.14],[.463,.066,.14],[.495,.072,.128],[.512,.083,.114]],.041,s,7,1.10)
+   trim(0x434859,[[s*.105,.308],[s*.081,.343],[s*.051,.37],[s*.059,.405],[s*.068,.44]],.0024,false,.045)
+   trim(tint(lapel,2.1),[[s*.168,.371],[s*.205,.389],[s*.235,.4]],.003,false,.034)
+   trim(0x11142a,[[s*.086,.219],[s*.108,.288],[s*.125,.341],[s*.142,.402]],.004,false,.037)
+  }else if(formal){
    const open=i===2||i===3
    panel(inner,[[.306,.099,.106],[.37,.076,.136],[.405,.056,.137,.038],
     [.437,open?.054:.036,.124,.039],[.463,open?.054:.034,.12,.032],[.487,.064,.107,.022]],.032,s,7,.51)
@@ -291,7 +411,7 @@ function suitModel(g,i,suit,width,femme,tools){
    panel(lapel,[[.41,.185,.29],[.422,.194,.283],[.439,.217,.258]],.008,s)
    orb(g,steel,s*.223,.425,surface(.223,.425,.014),.012,.01,.008,true,8,5)
   }
-  if([5,8,11].includes(i))for(const y of [.077,-.014,-.105]){
+  if([5,11].includes(i))for(const y of [.077,-.014,-.105]){
    const x=.088*s
    orb(g,tint(lapel,.4),x,y-.006,surface(x,y,.025),.02,.02,.01)
    orb(g,gold,x,y,surface(x,y,.033),.017,.017,.012,true)
@@ -299,16 +419,16 @@ function suitModel(g,i,suit,width,femme,tools){
  }
  if(i!==5)for(const y of [.013,-.072])
   orb(g,i===6?steel:tint(lapel,.52),0,y,surface(0,y,.026),.017,.017,.011,i===6)
- if([0,4,8,10,13,15].includes(i)){
+ if([4,10,13,15].includes(i)){
   const y=femme?.276:.201
   const chain=d=>trim(accents,[[-.113,.477,.086],[-.105,.43],[-.094,.37],[-.07,d+.05],[-.031,d+.01],[0,d],
    [.031,d+.01],[.07,d+.05],[.094,.37],[.105,.43],[.113,.477,.086]],.0046,true,.032)
   chain(y)
   if(i===13)chain(.265)
-  if(femme||i===0){
+  if(femme){
    const z=surface(0,y-.015,.037)
    orb(g,accents,0,y-.015,z,.022,.031,.015,true,12,8)
-   orb(g,i===10?0x66246a:i===0?0x19273c:jewel,0,y-.014,z+.012,.014,.021,.011,false,12,8)
+   orb(g,i===10?0x66246a:jewel,0,y-.014,z+.012,.014,.021,.011,false,12,8)
    orb(g,white,-.005,y-.006,z+.022,.004,.006,.003)
   }
  }
@@ -322,6 +442,18 @@ function suitModel(g,i,suit,width,femme,tools){
    trim(tint(tie,1.88),[[-r,y-.015],[0,y],[r,y+.015]],.004,false,.04)
   }
   trim(gold,[[-.04,.25],[.042,.253]],.006,true,.042)
+ }else if(i===0){
+  neckline(g,skinHex,[[.314,.004,.024,0,.69],[.339,.024,.024,0,.83],[.37,.052,.024,0,.88],
+   [.405,.061,.024,0,.89],[.442,.074,.024,0,.92]],mesh,surface,neck)
+  for(const side of [-1,1])panel(tint(skinHex,.62),[[.398,.004,.005],[.423,.034,.056],[.43,.061,.064]],.028,side,4)
+  panel(tint(inner,.56),[[.259,.001,.008],[.313,-.012,.009],[.37,-.057,-.051]],.026,1,4)
+  trim(0x2a3248,[[.008,.116],[.008,.203],[.006,.256],[.001,.318]],.003,false,.024)
+  for(const y of [.172,.244,.297])orb(g,0x867161,0,y,surface(0,y,.024),.008,.008,.005,true)
+  panel(0xe2ad6f,[[.16,.165,.269],[.185,.174,.248],[.205,.22,.224]],.023)
+  panel(0xb17c43,[[.158,.198,.274],[.192,.251,.256]],.026)
+  trim(tint(suit,.44),[[.159,.154],[.21,.163],[.271,.169]],.009,false,.031)
+  trim(gold,[[.135,.284],[.147,.306],[.159,.328]],.0038,true,.042)
+  orb(g,0xe6b15d,.159,.328,surface(.159,.328,.043),.012,.012,.009,true)
  }else if(i===2||i===3){
   panel(tint(skinHex,.81),[[i===2?.351:.328,-.002,.002],[.405,-.038,.038],[.43,-.057,.057],
    [.462,-.062,.062,.026],[.484,-.064,.064,.013],[.5,-.065,.065,.002]],.027)
@@ -385,7 +517,7 @@ function suitModel(g,i,suit,width,femme,tools){
    bead(color,mix(from[0],to[0],u),mix(from[1],to[1],u),r,depth,false)
   }
  }
- if(i===0||i===5||i===8||i===10){
+ if(i===0||i===5||i===10){
   // Collar seam and back yoke are also visible from the home seat.
   const backSeam=(x,y)=>{
    const j=section.findIndex(row=>row[0]>=y)
@@ -398,23 +530,13 @@ function suitModel(g,i,suit,width,femme,tools){
   }
   orb(g,gold,...backSeam(0,.419),.008,.014,.007,true,8,5)
   // Raised laurel embroidery and faceted gems around the satin revers.
-  const gilt=i===8?0xeeb558:i===10?0xffb43b:0xd29a49
-  for(const s of [-1,1]){
+  const gilt=i===10?0xffb43b:0xd29a49
+  if(i!==0)for(const s of [-1,1]){
    const stem=(x,y)=>[(x+.07+.31*(y-.081))*s,y]
    trim(gilt,[stem(0,.07),stem(0,.156),stem(0,.215),stem(0,.28),stem(0,.343)],.0037,true,.039)
-   if(i===0||i===8){
-    for(let j=0;j<7;j++){
-     for(const side of [-1,1]){
-      const [x,y]=stem(side*.014,.109+j*.032+.005*side)
-      const leaf=orb(g,j%2?gilt:gold,x,y,surface(x,y,.04),.007,.019,.004,true,6,4)
-      leaf.rotation.z=-s*(.32+side*.65)
-     }
-    }
-   }else{
-    for(let j=0;j<5;j++){
-     const [x,y]=stem(0,.123+j*.049)
-     diamond(x,y,.019,.021,i===5?0xad2850:0x2fc8cf,gilt)
-    }
+   for(let j=0;j<5;j++){
+    const [x,y]=stem(0,.123+j*.049)
+    diamond(x,y,.019,.021,i===5?0xad2850:0x2fc8cf,gilt)
    }
    panel(ink,[[.374,.195,.244],[.39,.158,.28],[.407,.152,.275],[.43,.153,.264],[.442,.168,.214]],.011,s,5,.61)
    trim(gilt,[[s*.174,.42],[s*.205,.411],[s*.266,.401]],.0047,true,.026)
@@ -507,18 +629,18 @@ function suitModel(g,i,suit,width,femme,tools){
    trim(0xa99087,[[x,.188],[x,.269],[x,.349]],.0027,false,.024)
   for(const y of [.181,.237,.293,.341])bead(ink,0,y,.01,.026,false)
  }
- if(i===8||i===10||i===12){
+ if(i===10||i===12){
   // Tiered necklace of individually modelled gems and pearls.
   const pearls=i===12
   for(let j=0;j<(i===10?3:2);j++){
    const h=.387-.042*j
-   const tone=pearls?0xffebde:i===8?0x30cdb8:j===1?0x28c2c4:gold
+   const tone=pearls?0xffebde:j===1?0x28c2c4:gold
    for(let k=0;k<15;k++){
     const u=(k-7)/7,x=.114*u,y=h+(.467-h)*u*u
     bead(tone,x,y,(pearls?.0125:.01)-.0018*u*u,.045,!pearls&&tone===gold)
    }
   }
-  if(!pearls)diamond(0,i===8?.325:.28,.023,.03,i===8?0x0c9c8d:0x28c2c4,gold,.054)
+  if(!pearls)diamond(0,.28,.023,.03,0x28c2c4,gold,.054)
  }
  if(i===9||i===12){
   // Windowpane checks on the front panels.
@@ -630,21 +752,21 @@ function arm(root,s,i,suit,size,shoulderX,t){
  const whiteCuff=[2,5,7,9,11].includes(i),puff=[1,4,8,10,12,15].includes(i)
  const cap=puff?.118:[3,5,11,13].includes(i)?.12:.111
  const sleeve=i===11?white:i===7?0xe3cabb:i===15||i===6?ink:suit
- mesh(upper,cloth([[-.114,.031,.03],[-.101,.07,.069],[-.079,.1,.092],
+ mesh(upper,twill([[-.102,.046,.042],[-.092,.087,.082],[-.075,.108,.102],
    [-.044,cap*.979,cap*.951],[.009,cap,cap],[.066,cap*.95,cap*.96],
    [.123,.097,.098],[.181,.089,.09],[.27,.082,.083],[.301,.086,.083],
    [.319,.081,.079],[.347,.085,.082],[.377,.085,.083],[.413,.073,.068],
    [.439,.054,.054],[.454,.025,.025]],16,
-   [.92,1.04,1.14,1.11,1.05,.99,.92,.89,.85,.84,.73,.83,.88,.78,.68,.62]),sleeve)
- mesh(lower,cloth([[-.075,.017,.016],[-.064,.049,.048],[-.042,.069,.065],[-.013,.084,.083],
+   [.8,1.31,1.27,1.01,.92,.79,.85,.92,.82,.89,.53,1.02,.78,.72,.61,.52],true),sleeve)
+ mesh(lower,twill([[-.075,.017,.016],[-.064,.049,.048],[-.042,.069,.065],[-.013,.084,.083],
    [.028,.09,.088],[.056,.087,.086],[.078,.09,.087],[.094,.085,.082],
    [.176,.079,.079],[.256,.073,.071],[.287,.074,.071],[.302,.075,.073],[.312,.07,.068]],16,
-   [.68,.77,.87,.91,1,.83,.97,1.02,1,.88,.8,.92,.63]),sleeve)
+   [.68,.77,.87,.91,1.22,.62,1.16,.82,.96,.82,.64,.94,.61],true),sleeve)
  // Sleeves rotate about the arm axis; circumferential details remain
  // attached when the hand travels from the rail to the player's face.
  const band=(target,c,start,end,r0,r1=r0,metal=false)=>rod(target,c,[0,start,0],[0,end,0],r0,r1,metal,16)
  const piping=i===6?0x56dce5:i===14?0xbf9bf6:gold
- if(i===0||i===5||i===8||i===10||i===13){
+ if(i===5||i===10||i===13){
   band(lower,tint(sleeve,.39),.21,.291,.078,.075)
   for(const y of [.215,.271,.286])band(lower,gold,y,y+.007,.079-.039*(y-.215),.078-.039*(y-.215),true)
   if(i!==13)for(let k=0;k<7;k++){
@@ -676,7 +798,7 @@ function arm(root,s,i,suit,size,shoulderX,t){
   band(lower,i===12?ink:0x670e24,.232,.299,.077,.076)
   for(const y of [.231,.292])band(lower,gold,y,y+.006,.078,undefined,true)
  }
- if([2,3,9,15].includes(i)){
+ if([0,2,3,9,15].includes(i)){
   for(let n=0;n<4;n++)
    orb(lower,i===15?0xffe4d1:gold,-s*.04,.211+.026*n,.063,.009,.01,.008,true,7,5)
  }

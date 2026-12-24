@@ -3,7 +3,7 @@
 #curtain strong{color:#f8ce8b;font:normal 26px Georgia,serif;letter-spacing:.19em;padding-left:.19em}
 #curtain span{color:#c9d0dc;font:13px var(--sans)}
 .spatial #skyline{--bar:clamp(64px,8.3vh,86px);--dock:clamp(85px,11.1vh,115px)}
-.spatial .room:before{background-size:auto 104%;background-position:var(--pan,50%) 35%;filter:brightness(.73) saturate(.92);transform:none}
+.spatial .room:before{background:linear-gradient(#06102a,#0e1d33 48%,#080f19);filter:none;transform:none}
 .spatial #arena{background:linear-gradient(#05102322,#06122018 30%,#050711 88%);isolation:isolate}
 #world,#cinema,.spatial #stage{position:absolute;inset:0;width:100%;height:100%}
 #world{display:block;cursor:grab;touch-action:none;pointer-events:auto}
