@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import {randomInt} from "node:crypto"
 import {createGame, move, nextHand, tick, view} from "../supabase/functions/skyline-poker/holdem.ts"
+import {view as practiceView} from "../public/poker/training.js"
 const players=(stacks, bot=false)=>stacks.map((stack,i)=>({id:'p'+i,name:'Гость '+i,bot,avatar:i,color:i,stack}))
 const table=(...stacks)=>createGame(players(stacks),0)
 const send=(g,act,n=0)=>move(g,g.players[g.turn].id,act,n,g.deadline-29999)
@@ -37,9 +38,14 @@ const full=g=>JSON.parse(JSON.stringify(g))
  assert.equal(g.phase,'turn');assert.equal(g.board.length,4);assert.equal(g.turn,1)
  checkThrough(g)
  assert.equal(g.phase,'end'); assert.equal(g.winners.length>0,true)
- assert.equal(view(g,'p0').players[1].cards.length,0)
- assert.equal(view(g,'p1').players[0].cards.length,0)
- assert.equal(view(g,'x').players.flatMap(p=>p.cards).length,0)
+ for(const id of ['p0','p1','x']){
+   const seen=view(g,id)
+   assert.equal(seen.showdown,true)
+   assert.deepEqual(seen.players.map(p=>p.cards),g.players.map(p=>p.cards))
+   assert.deepEqual(practiceView(g,id),seen)
+   seen.players[1].cards.length=0
+   assert.equal(g.players[1].cards.length,2)
+ }
  assert.equal(total(g),10000)
  assert.equal(view(g,'p0').pot,400)
  nextHand(g,900000);assert.equal(g.hand,2);assert.equal(g.turn,1);assert.equal(g.small,1);assert.equal(g.big,0)
@@ -106,8 +112,9 @@ console.log('PASS Incomplete raises, cumulative re-opening, no raising against a
  send(h,'allin');send(h,'allin');send(h,'fold')
  assert.equal(view(h,'p2').players[2].cards.length,2)
  assert.equal(view(h,'p0').players[2].cards.length,0)
- assert.equal(view(h,'x').players.flatMap(p=>p.cards).length,0)
- for (const player of h.players)assert.deepEqual(view(h,player.id).players.flatMap(p=>p.cards),player.cards)
+ assert.deepEqual(view(h,'x').players.flatMap(p=>p.cards),['As','Ad','Ks','Kd'])
+ for (const player of h.players)assert.deepEqual(view(h,player.id).players.flatMap(p=>p.cards),
+   h.players.flatMap(p=>!p.folded||p.id===player.id?p.cards:[]))
  assert.deepEqual(h.players.map(p=>p.win),[250,0,0])
  assert.deepEqual(h.players.map(p=>p.stack),[5150,0,1950])
  assert.equal(total(h),7100)
@@ -144,6 +151,20 @@ for(const [board,h1,h2,label,win] of [
  assert.equal(view(g,'p'+(win%2)).strength,label)
  if(win===2)assert.equal(g.winners.length,2);else assert.deepEqual(g.winners,['p'+win])
 }
+{
+ // Even when all five cards are on the board, the river alone is not a showdown.
+ const g=table(200,200)
+ while(g.phase!=='river')send(g,opts(g).call?'call':'check')
+ for(const read of [view,practiceView]){
+   assert.equal(read(g,'x').showdown,false)
+   assert.deepEqual(read({...g,showdown:true},'x').players.flatMap(p=>p.cards),[])
+ }
+ send(g,'raise',50);send(g,'fold')
+ for(const read of [view,practiceView]){
+   assert.equal(read(g,'x').showdown,false)
+   assert.deepEqual(read({...g,showdown:true},'x').players.flatMap(p=>p.cards),[])
+ }
+}
 console.log('PASS All hand categories, wheel, kickers, two trips, playing board')
 for(let i=0;i<6000;i++){
  const n=randomInt(2,7)
@@ -165,6 +186,12 @@ for(let i=0;i<6000;i++){
    else if(roll<56&&canRaise)send(g,'raise',randomInt(min,max+1))
    else send(g,call?'call':'check')
    if(t===3)g=full(g)
+ }
+ const shown=g.players.flatMap(p=>g.showdown&&!p.folded?p.cards:[])
+ for(const read of [view,practiceView]){
+   const seen=read(g,'waiting')
+   assert.deepEqual(seen.players.flatMap(p=>p.cards),shown)
+   assert.equal(seen.showdown,g.showdown)
  }
  assert.ok(g.players.every(p=>Number.isSafeInteger(p.stack)&&p.stack>=0&&p.win>=0))
  assert.equal(total(g),initial)

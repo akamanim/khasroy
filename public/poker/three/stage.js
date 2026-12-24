@@ -6,7 +6,7 @@ import {fx,speech,stopShuffle} from '../audio.js'
 
 const $=id=>document.getElementById(id)
 const seconds=()=>performance.now()*.001
-const actions=['clap','laugh','cool','think','wow','fire','respect','angry','wave','shrug','heart','shush','facepalm','salute']
+const actions=['clap','laugh','cool','think','wow','fire','respect','angry','wave','shrug','heart','shush','facepalm','salute','kiss','point','doubt','pray','bow','disco','victory','despair']
 const traits=['Ровный темп · меняет тактику','Наблюдает и ждёт сильную руку','Терпеливый стратег','Быстро поднимает ставку','Играет сдержанно, любит ловушки','Уверенный блеф','Рискует и играет быстро','Спокойно оценивает шансы','Часто уравнивает ставки','Дожидается своего момента','Может неожиданно блефовать','Осторожно выбирает руки','Играет смело и быстро','Меняет ритм игры','Бережёт фишки','Любит крупные ставки']
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const prefer=()=>{try{return localStorage.getItem('sky.director')!=='off'}catch{return true}}
@@ -37,7 +37,8 @@ export async function stage({where,toast}){
  }
  let size='',width,height,mobile=false,rot=0,pitch=28,zoom=1,manual=false,focus='',until=0,timer,shotAt=0
  let state,prev=0,raf=0,lastCamera='',actors=[],thumbnail,preview,picking,slow=0,ratio=1
- let lastHand='',locked=false
+ let lastHand='',locked=false,spotlight='',skipEnding=false
+ const automatic=()=>!motion.matches&&$('cinematic').checked
  const lastLabels=new Map()
  const projection=point(0,0,0)
  function measure(){
@@ -55,6 +56,7 @@ export async function stage({where,toast}){
   if(!motion.matches)$('world').animate?.([{opacity:.73},{opacity:1}],{duration:230})
  }
  function reset(fade=true){
+  if(spotlight){skipEnding=true;spotlight=''}
   clearTimeout(timer)
   if(fade&&(focus||manual))flash()
   focus='';until=0;manual=false
@@ -62,6 +64,7 @@ export async function stage({where,toast}){
   panel.hidden=true
  }
  function single(id,automatic=false){
+  if(!automatic&&w.ending){skipEnding=true;spotlight=''}
   if(id!=='@lia'&&!w.users.has(id))return
   panel.hidden=true
   flash()
@@ -74,7 +77,7 @@ export async function stage({where,toast}){
   single(ids[(ids.indexOf(focus)+dir+ids.length)%ids.length])
  }
  function cinematic(id,delay=0){
-  if(manual||w.dealer.opening||motion.matches||!$('cinematic').checked||$('sheet').open||!panel.hidden)return
+  if(manual||w.ending||w.dealer.opening||motion.matches||!$('cinematic').checked||$('sheet').open||!panel.hidden)return
   clearTimeout(timer)
   timer=setTimeout(()=>{if(!manual&&!$('sheet').open&&$('cinematic').checked)single(id,true)},delay)
  }
@@ -85,7 +88,8 @@ export async function stage({where,toast}){
   const players=people.map(p=>({...p,pos:where(p.id)})).filter(p=>p.pos!=null)
   const key=(scene.room?.code||scene.practiceId)+'-'+(g?.hand||0)
   if(key!==lastHand){
-   if(until||focus&&focus!=='@lia')reset()
+   if(automatic()||until||focus&&focus!=='@lia')reset()
+   skipEnding=false;spotlight=''
    lastHand=key;clearTimeout(timer)
   }
   const now=seconds()
@@ -103,7 +107,15 @@ export async function stage({where,toast}){
    tag.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tag.click()}}
    lastLabels.set(p.id,tag)
   }
-  if(award)cinematic(award,Math.max(755,(w.dealer.until-now)*1000+315))
+  if(award){
+   if(automatic())reset()
+   clearTimeout(timer)
+   skipEnding=false;spotlight=''
+  }
+  if(g?.showdown){
+   const remaining=motion.matches?0:Math.max(0,(w.ending?.ready||0)-now)
+   $('showdown').style.setProperty('--unveil',remaining+'s')
+  }
  }
  function reaction(msg){
   const now=seconds(),id=msg.sender
@@ -117,10 +129,11 @@ export async function stage({where,toast}){
  function updateLabels(t){
   const detail=w.users.get(focus)
   const cut=!!detail||focus==='@lia'
-  const dealing=!state.room&&w.dealer.opening
+  const dealing=w.dealer.opening
   document.body.classList.toggle('dealing',dealing)
   document.body.classList.toggle('liaShot',w.directing)
   document.body.classList.toggle('liaDetail',focus==='@lia')
+  document.body.classList.toggle('winnerShot',!!spotlight)
   clock($('sweep'),dealing)
   if(dealing){
    const label=$('sweep').firstElementChild
@@ -134,7 +147,7 @@ export async function stage({where,toast}){
   clock($('centerCam'),manual&&!cut)
   clock($('closeTag'),cut)
   if(cut){
-   const caption=focus==='@lia'?'Лия · Дилер':detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
+   const caption=focus==='@lia'?'Лия · Дилер':(spotlight?'♛  ':'')+detail.p.name+(detail.p.win?'   +'+detail.p.win.toLocaleString('ru-RU'):'')
    if($('closeTag').textContent!==caption)$('closeTag').textContent=caption
   }
   const angle=focus?(w.users.get(focus)?.seat.yaw||0)+rot:rot
@@ -205,10 +218,24 @@ export async function stage({where,toast}){
     pickFrame(t,dt)
    }else{
     if(picking){disposeFigure(picking.figure.root);picking=null}
+    const direct=!manual&&automatic()
+    const shot=direct&&!skipEnding?w.ending?.frame(t):null
+    const star=shot?.id||''
+    if(star!==spotlight){
+     flash()
+     focus=spotlight=star
+     until=0;zoom=1
+     pitch=mobile?46:28;rot=0
+    }
     const id=focus
     const activeZoom=until?1+.046*clamp((t-shotAt)/2.4,0,1):zoom
     const began=!state.room&&w.dealer.opening
-    w.frame({time:t,dt,width,height,talk:speech(),speech,rotation:rot,incline:pitch,zoom:activeZoom,focus:id,reduced:motion.matches,direct:!manual&&$('cinematic').checked})
+    const board=direct&&!id&&state.game?.showdown?(shot?.board??1):0
+    const lift=board*board*(3-2*board)
+    const tilt=star?.03:pitch+(mobile?11:21)*lift
+    const yaw=star?-.25+.38*shot.pct:rot
+    if(star){rot=yaw;pitch=tilt}
+    w.frame({time:t,dt,width,height,talk:speech(),speech,rotation:yaw,incline:tilt,zoom:activeZoom,focus:id,reduced:motion.matches,direct,portrait:star?shot.pct:null})
     if(began&&!w.dealer.opening&&state.game?.legal&&!$('sheet').open)fx('your',.12,.53)
     paint.render(w.scene,w.cam)
     updateLabels(t)
@@ -230,6 +257,7 @@ export async function stage({where,toast}){
   return Math.hypot(a.x-b.x,a.y-b.y)
  }
  function clearFocusTimer(){
+  if(w.ending){skipEnding=true;spotlight=''}
   manual=true;until=0;clearTimeout(timer)
  }
  canvas.onpointerdown=e=>{
@@ -290,7 +318,7 @@ export async function stage({where,toast}){
  $('sweep').onclick=()=>ui.finishDeal()
  $('myShot').onclick=()=>single(w.users.has(state.me.id)?state.me.id:actors[0].id)
  $('cinematic').checked=prefer()&&!motion.matches
- $('cinematic').onchange=e=>{try{localStorage.setItem('sky.director',e.target.checked?'on':'off')}catch{}if(!e.target.checked&&until)reset()}
+ $('cinematic').onchange=e=>{try{localStorage.setItem('sky.director',e.target.checked?'on':'off')}catch{}if(!e.target.checked&&(until||spotlight))reset()}
  $('overview').onclick=$('centerCam').onclick=()=>reset()
  $('nextSeat').onclick=()=>pan(1);$('prevSeat').onclick=()=>pan(-1)
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('#cinema,#world'))panel.hidden=true})
@@ -332,7 +360,7 @@ export async function stage({where,toast}){
   target.replaceChildren(thumbnail,desc,anim)
   picking={target,scene,cam,figure,since:seconds(),yaw:-.15,action:'idle'}
   let start=null,which=0
-  anim.onclick=()=>{picking.since=seconds();picking.action=['win','peek',...actions,'lose'][which++%17]}
+  anim.onclick=()=>{picking.since=seconds();picking.action=['win','peek',...actions,'lose'][which++%(actions.length+3)]}
   thumbnail.onpointerdown=e=>{start={x:e.clientX,yaw:picking.yaw};thumbnail.setPointerCapture(e.pointerId)}
   thumbnail.onpointermove=e=>{if(start)picking.yaw=start.yaw+(e.clientX-start.x)*.017}
   thumbnail.onpointerup=thumbnail.onpointercancel=()=>{start=null}

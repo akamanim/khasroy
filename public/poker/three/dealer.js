@@ -4,6 +4,7 @@ import {dealerDeck,release,muck} from './deck.js'
 import {card} from './props.js'
 import {detail} from './card-detail.js'
 import {clamp,point,contact} from './loft.js'
+import {openHands} from '../finale.js'
 
 const {PI,sin}=Math
 const unit=x=>clamp(x,0,1)
@@ -11,37 +12,49 @@ const smooth=x=>{x=unit(x);return x*x*(3-2*x)}
 const mix=(a,b,t)=>a+(b-a)*t
 const closest=(a,b)=>a+Math.atan2(sin(b-a),Math.cos(b-a))
 
-// The shoe is a visual copy only. A pocket never acquires a face texture,
-// even when the owner peeks, turns the camera, folds or wins at showdown.
+// Showdown lanes on the felt, clear of the community cards, chip racks and
+// payout piles. Each row gives the pair's centre and a single card's width.
+const wide=[[.825,.495,.226],[1.354,.007,.238],[.938,-.491,.235]]
+const tall=[[.265,1.335,.214],[.393,.683,.207],[.248,-1.016,.212]]
+
+// A peek uses only the anonymous back, even on the underside of its curl.
+// Only public cards (the board and confirmed showdowns) get a face.
 function piece(parent,pos,index,code){
  const mesh=new T.Group(),back=card()
  mesh.name=code?'Community':'Pocket back'
  mesh.add(back)
- if(code){
-  const face=card(code)
+ let face
+ function print(value){
+  face?.removeFromParent()
+  if(!code)mesh.name=value?'Showdown':'Pocket back'
+  if(!value){face=null;return}
+  face=card(value)
+  face.visible=false
   face.rotation.z=PI
   mesh.add(face)
  }
+ if(code)print(code)
  parent.add(mesh)
  const shadow=contact(parent,0,.003,0,.29,.38,.34)
  const target=point(0,0,0)
- const decorate=detail(mesh,back,!!code)
+ const decorate=detail(mesh,back)
  function draw(p,yaw,width,flip=0,tilt=0,stretch=1,rise=0,lit=false){
-  decorate(rise,lit)
+  decorate(rise,lit,!!face)
+  if(face)face.visible=flip!==0
   mesh.visible=true
   mesh.position.copy(p)
   mesh.rotation.set(tilt,yaw,flip,'YXZ')
   mesh.scale.set(width/.18,1,stretch*width/.18)
   shadow.position.set(p.x+.05*p.y,.003,p.z-.09*p.y)
   shadow.rotation.z=yaw
-  shadow.scale.set(width*1.45,width*1.93*stretch,1)
+  shadow.scale.set(width*(1.45-.74*Math.abs(sin(flip))),width*1.93*stretch,1)
   shadow.material.opacity=.39/(1+9*p.y)
   shadow.visible=true
  }
  function hide(){mesh.visible=shadow.visible=false}
  function drop(){mesh.removeFromParent();shadow.removeFromParent();shadow.material.dispose()}
  hide()
- return {pos,index,mesh,target,draw,hide,drop,board:!!code,fold:null}
+ return {pos,index,mesh,target,draw,hide,drop,print,board:!!code,fold:null}
 }
 
 export function dealerTable(scene,sound=()=>{}){
@@ -70,6 +83,15 @@ export function dealerTable(scene,sound=()=>{}){
    c.target.copy(s.point((i?1:-1)*.059,.006+i*.004,.842))
    c.yaw=s.yaw+(i?-.12:.14)
    c.width=width;c.stretch=1
+   if(c.reveal){
+    const r=c.reveal,slot=Math.min(c.pos,5-c.pos)
+    const [x,z,w]=(mobile?tall:wide)[slot]
+    // Choose the upright orientation requiring the least turn. Keep the
+    // left and right leaves travelling outwards without swapping paths.
+    const turn=Math.round(s.yaw/PI),side=(turn?-1:1)*(i?1:-1)
+    r.target.set((c.pos<3?-x:x)+side*(w+.019)/2,.013,z)
+    r.width=w;r.yaw=turn*PI+side*.025
+   }
   }
   c.look=clamp(c.target.x*.76,-1,1)
   if(c.fold!=null){
@@ -91,6 +113,7 @@ export function dealerTable(scene,sound=()=>{}){
   if(!round)return
   round.sweep=round.shuffle=round.until=-Infinity
   round.opening=false
+  if(round.reveal)round.reveal.start=-Infinity
   for(const c of live){
    c.start=c.release=c.land=-Infinity
    if(c.fold)c.fold.time=-Infinity
@@ -135,7 +158,35 @@ export function dealerTable(scene,sound=()=>{}){
    }
    round.board=g.board.length
   }
+  const contenders=openHands({...g,players})
+  const publicHands=contenders.length?new Map():null
+  let winningBoard=0
+  if(publicHands){
+   if(!round.reveal){
+    const start=Math.max(time,round.until)+.03,duration=online?.48:.62
+    round.reveal={start,duration}
+    round.until=start+duration+.21
+   }
+   for(const [i,p] of contenders.entries()){
+    // The highest payout turns up last in the staggered fan.
+    const bits=p.win>0?p.hand.marks:0
+    winningBoard|=bits&31
+    publicHands.set(p.id,{cards:p.cards,bits,delay:.18*(1-i/(contenders.length-1))})
+   }
+  }
   for(const c of live){
+   const hand=!c.board&&!c.fold&&publicHands?.get(c.id)
+   const value=hand?.cards?.[c.index]
+   if(!c.board&&value!==c.reveal?.value){
+    c.print(value)
+    c.reveal=value?{target:point(0,0,0),value,delay:hand.delay+(c.index?0:.03)}:null
+    locate(c)
+   }
+   if(publicHands){
+    const bits=c.board?winningBoard:hand?.bits
+    c.lit=!!(bits&(1<<(c.board?c.index:5+c.index)))
+    continue
+   }
    // Only the viewer gets their pattern. Never infer ownership from seat 0
    // (the first chair may be occupied by a stranger when spectating).
    c.lit=!!(marks&(1<<(c.board?c.index:5+c.index)))&&(c.board||!!me&&me===c.id)
@@ -150,13 +201,27 @@ export function dealerTable(scene,sound=()=>{}){
   c.draw(temp,mix(c.yaw,turn,v),width)
  }
  function gather(c,i,u){
-  const k=smooth((u-.12*i/old.length)/.435),face=c.board?1-smooth(k*2.2):0
-  const base=c.discard||c.target
+  const k=smooth((u-.12*i/old.length)/.435),face=c.board||c.reveal?1-smooth(k*2.2):0
+  const source=c.reveal||c
+  const base=c.discard||source.target
   temp.lerpVectors(base,collect,k)
   temp.x+=sin(PI*k)*base.x*.095
   temp.y=mix(base.y,.005+i*.0026,k)+.037*sin(PI*k)+.19*sin(PI*face)
-  const a=c.fold?.order!=null?.11*sin(c.fold.order*5):c.yaw
-  c.draw(temp,mix(a,closest(a,0),k),mix(c.width,width,smooth(k*1.8)),face*PI,0,1+(c.stretch-1)*face)
+  const a=c.fold?.order!=null?.11*sin(c.fold.order*5):source.yaw
+  c.draw(temp,mix(a,closest(a,0),k),mix(source.width,width,smooth(k*1.8)),face*PI,0,1+(c.stretch-1)*face)
+ }
+ function reveal(c,time){
+  const r=c.reveal,show=round.reveal
+  const u=unit((time-show.start-r.delay)/show.duration)
+  // Break the overlap before rolling both outside edges up. Each leaf
+  // clears the felt by its projected half-width throughout the flip.
+  const v=1-(1-smooth(u))**1.62
+  const angle=PI*smooth((u-.13)/.68),width=mix(c.width,r.width,v)
+  temp.lerpVectors(c.target,r.target,v)
+  temp.y+=(.5*width+.025)*sin(angle)+.009*sin(PI*u)
+  const lit=c.lit&&time>=round.until
+  if(lit)temp.y+=.017*smooth((time-round.until)/.2)
+  c.draw(temp,mix(c.yaw,r.yaw,v),width,(c.index?1:-1)*angle,0,1,0,lit)
  }
  function fly(c,t){
   const u=unit((t-c.release)/(c.land-c.release))
@@ -183,9 +248,14 @@ export function dealerTable(scene,sound=()=>{}){
     else for(const c of old)c.hide()
    }else{
     mode='shuffle';u=unit((age-round.sweep)/round.shuffle);look=0
-    if(!round.online)close=smooth((age-round.sweep*.54)/.43)*(1-smooth((u-.72)/.28))
    }
   }
+  if(round?.opening&&!reduced){
+   // Follow Lia through the pocket pitches, then pull back as the last
+   // card touches the felt. A skip or reconnect never grabs the camera.
+   close=smooth((age-round.sweep*.54)/.43)*smooth((round.pockets-time)/.34)
+  }
+  if(round?.reveal&&time>=round.reveal.start&&time<round.until)mode='reveal'
   if(round&&old.length&&age>=round.sweep)discardOld()
   if(round&&!reduced){
    const cue=(key,start,level)=>{
@@ -195,6 +265,7 @@ export function dealerTable(scene,sound=()=>{}){
    }
    if(round.sweep>0&&round.opening)cue('gather',round.start,.29)
    if(round.opening)cue('shuffle',round.start+round.sweep+.04,.24)
+   if(mode==='reveal')cue('flick',round.reveal.start+.21,.24)
    let flick=false
    for(const c of live)if(c.release>lastFrame&&c.release<=time&&time-c.release<.14)flick=true
    if(flick)sound('flick',0,.24)
@@ -208,6 +279,7 @@ export function dealerTable(scene,sound=()=>{}){
    remaining--
    if(time<c.land){fly(c,time);continue}
    if(c.fold&&time>=c.fold.time){foldPose(c,time);continue}
+   if(c.reveal){reveal(c,time);continue}
    const peek=time-(users.get(c.id)?.peek??-20)
    const rise=c.board||reduced||c.fold?0:smooth((peek-.32)/.30)*smooth((1.58-peek)/.36)
    const lit=c.lit&&!c.fold&&time>=round.until

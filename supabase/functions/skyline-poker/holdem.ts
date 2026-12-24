@@ -406,7 +406,11 @@ export function tick(g: Game, now: number): void {
 // Explicit allowlists keep deck, burns, mucked cards and private state off the wire.
 export function view(g: Game, id: string) {
   const hero = g.players.find(p => p.id === id);
+  // Only a settled, contested pot exposes the players still in the hand.
+  const showdown = g.phase === "end" && g.showdown === true &&
+    g.board.length === 5 && g.players.filter(p => !p.folded).length >= 2;
   return {
+    showdown, endedAt: g.endedAt,
     hand: g.hand, phase: g.phase, turn: g.turn, dealer: g.dealer, small: g.small, big: g.big,
     deadline: g.deadline, pot: sum(g), board: [...g.board], currentBet: g.currentBet,
     event: g.event ? {...g.event} : null,
@@ -417,8 +421,7 @@ export function view(g: Game, id: string) {
       id: p.id, name: p.name, avatar: p.avatar, color: p.color, bot: p.bot,
       stack: p.stack, bet: p.bet, total: p.total, folded: p.folded, allIn: p.allIn,
       last: p.last, win: p.win, item: p.item ?? 0, peekAt: p.peekAt ?? 0,
-      // Showdown is evaluated here. The client only ever gets its own pocket.
-      cards: p.id === id ? [...p.cards] : [],
+      cards: p.id === id || (showdown && !p.folded) ? [...p.cards] : [],
     })),
   };
 }

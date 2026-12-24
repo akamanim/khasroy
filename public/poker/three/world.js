@@ -1,5 +1,6 @@
 import * as T from './three.js'
 import {point,clamp,lighting,loft,seats,contact} from './loft.js'
+import {finale} from '../finale.js'
 import {actor} from './actors.js'
 import {table} from './table.js'
 import {accessory} from './boutique.js'
@@ -28,7 +29,7 @@ export function world({gpu=false,sound}={}){
  let mobile=false,chairs=seats(false),viewState,hand='',prev,animatePieces=[],pot,finishAt=0,selected,award
  const dealer=dealerTable(scene,sound)
  dealer.layout(chairs,false)
- let directing=false,phase='idle'
+ let directing=false,phase='idle',ending=null
  const target=point(0,0,0)
  function layout(narrow){
   mobile=narrow
@@ -50,13 +51,16 @@ export function world({gpu=false,sound}={}){
   const {game:g,players,me,key,now}=data
   viewState=data
   const first=key!==hand||!prev, end=g?.phase==='end',show=end&&!first&&prev?.phase!=='end'
-  const dealt=(g?.board?.length||0)-(first?0:prev?.board?.length||0)
   for(const [id,u] of users)if(!players.some(p=>p.id===id&&p.avatar===u.avatar&&p.color===u.color)){
    disposeFigure(u.root);users.delete(id)
   }
   if(!reframe)dealer.sync(data,time)
-  if(first){award=null;finishAt=-10}
-  if(show){finishAt=Math.max(time,dealer.until-.42);award=players.filter(p=>p.win).sort((a,b)=>b.win-a.win)[0]?.id}
+  if(first){award=end?players.find(p=>p.win)?.id:null;finishAt=-10;ending=null}
+  if(show){
+   ending=finale(g,time,dealer.until)
+   finishAt=ending.ready-.39
+   award=ending.shots[0]?.id
+  }
   for(const p of players){
    const seat=chairs[p.pos]
    let u=users.get(p.id)
@@ -72,13 +76,19 @@ export function world({gpu=false,sound}={}){
    const before=prev?.players?.find(m=>m.id===p.id)
    if(first)motion(p.id,'idle',time)
    else if(!reframe&&before){
-    if(show)motion(p.id,p.win?'win':p.folded?'idle':'lose',finishAt+(dealt>0?.53:.14))
+    if(show){
+     u.peek=undefined
+     // Players who have already mucked can still acknowledge the winner.
+     const spectator=['idle','clap','idle','respect','idle','bow'][(p.pos+g.hand)%6]
+     const act=p.win?'win':p.folded?(before.folded?spectator:'fold'):'lose'
+     motion(p.id,act,p.folded&&!before.folded?time:ending.poseAt(p))
+    }
     else if(g?.event?.id===p.id&&(g.event.at!==prev.event?.at||g.event.id!==prev.event?.id))motion(p.id,g.event.action,time)
     else if(p.folded&&!before.folded)motion(p.id,'fold',time)
     else if(p.total>before.total)motion(p.id,'bet',time)
     else if(!end&&prev.players[prev.turn]?.id===p.id&&prev.turn!==g.turn)motion(p.id,'check',time)
    }
-   if(p.id!==me&&p.peekAt&&p.peekAt!==before?.peekAt&&now-p.peekAt<6500&&!reframe)motion(p.id,'peek',dealer.opening?Math.max(time,dealer.pockets):time)
+   if(!end&&!p.folded&&p.id!==me&&p.peekAt&&p.peekAt!==before?.peekAt&&now-p.peekAt<6500&&!reframe)motion(p.id,'peek',dealer.opening?Math.max(time,dealer.pockets):time)
    if(first&&g&&!end&&p.bot&&!p.folded&&!reframe&&p.pos%2===1)motion(p.id,'peek',Math.max(time,dealer.pockets)+.1+p.pos*.135)
   }
   const token=JSON.stringify([key,mobile,g?.board,g?.phase,g?.pot,players.map(p=>[p.id,p.pos,p.folded,p.stack,p.bet,p.win,p.item])])
@@ -128,13 +138,18 @@ export function world({gpu=false,sound}={}){
      c.position.set(((i%3)-1)*.12,0,i>=3?-.115:0)
      c.rotation.y=i*2.14;pot.add(c)
     }
-    contact(seatShadows,0,.001,pot.position.z,.7,.34,.67)
+    if(!end||!award)contact(seatShadows,0,.001,pot.position.z,.7,.34,.67)
     if(end&&award&&users.has(award)){
      const payouts=players.filter(p=>p.win)
      payouts.forEach((p,i)=>{
       const obj=i?pot.clone():pot
       if(i)pieces.add(obj)
-      const to=users.get(p.id).seat.point(-.35,.004,.93)
+      // The winner's chips settle beside their open cards, clear of the core
+      // hand, personal accessories and the stacks already in the rack.
+      const spots=mobile?[[.26,1.9],[.785,.91],[.516,-1.544]]:[[1.263,.49],[1.786,.117],[1.315,-.426]]
+      const [x,z]=spots[Math.min(p.pos,5-p.pos)]
+      const to=point(p.pos<3?-x:x,.004,z)
+      contact(seatShadows,to.x,.001,to.z-.03,.36,.21,.33)
       animatePieces.push({obj,from:obj.position.clone(),to,t:finishAt+.62+i*.09,dur:.78,kind:'pay'})
      })
     }
@@ -143,7 +158,7 @@ export function world({gpu=false,sound}={}){
   if(!reframe){prev=g;hand=key}
   return show?award:null
  }
- function frame({time,dt,width,height,rotation,incline,zoom=1,focus,reduced=false,direct=false,talk=0,speech}){
+ function frame({time,dt,width,height,rotation,incline,zoom=1,focus,reduced=false,direct=false,talk=0,speech,portrait=null}){
   const seen=users.get(focus),aspect=width/height
   const active=viewState?.game?.players[viewState.game.turn],to=users.get(active?.id)?.root.position||zero
   const action=dealer.frame({time,dt,users,reduced,talk,look:clamp(to.x*.38,-1,1)})
@@ -157,10 +172,10 @@ export function world({gpu=false,sound}={}){
    const d=2.21/zoom
    const at=time-(seen.peek??-10)
    const glance=reduced?0:ease(clamp(at/.45,0,1))*ease(clamp((2.01-at)/.46,0,1))
-   centerY=(mobile?.47:.55)-.175*glance
+   centerY=(mobile?.47:.55)-.175*glance+(portrait!=null?(mobile?.115:.059):0)
    target.copy(s.point(0,centerY,.2+.18*glance))
    cam.position.set(target.x+sin(a)*d,centerY+.43+incline*d+.37*glance,target.z+cos(a)*d)
-   sceneWidth=Math.max(1.48,aspect*(1.82+.09*glance))
+   sceneWidth=portrait!=null?Math.max(1.29,aspect*1.72)*(1-.09*ease(portrait)):Math.max(1.48,aspect*(1.82+.09*glance))
   }else{
    const radius=mobile?10.7:7.05
    const theta=incline*PI/180
@@ -197,9 +212,10 @@ export function world({gpu=false,sound}={}){
    const u=reduced?1:clamp((time-a.t)/a.dur,0,1),v=ease(u)
    const obj=a.obj
    obj.position.lerpVectors(a.from,a.to,v)
+   if(a.kind==='pay')obj.scale.setScalar(1-.34*v)
    obj.position.y+=sin(PI*v)*(a.kind==='pay'?.26:.044)
   }
   return cam
  }
- return {scene,cam,light,users,layout,sync,frame,motion,dealer,get directing(){return directing},get phase(){return phase}}
+ return {scene,cam,light,users,layout,sync,frame,motion,dealer,get ending(){return ending},get directing(){return directing},get phase(){return phase}}
 }

@@ -6,8 +6,8 @@ import {batch} from './batch.js'
 // Positive z points toward the pot. All poses use the same landmarks.
 const skin=[0xc68964,0xe5ab87,0xd39a78,0x8e5138,0xf0ad86,0xae704d,0xe8af8f,0xac6e49,
  0xd99e77,0xe6ad81,0x8b4e39,0xe1aa88,0xffc59d,0xba7c57,0xc68c6a,0xe5a481]
-const neutral=[0x272d45,0xc52652,0x26467b,0xf6d9ac,0x067c63,0x8e1a3e,0x20394e,0x583748,
- 0x096c80,0x49303a,0xf19931,0x115756,0xf9d5c2,0x292843,0x683b96,0xd63759]
+const neutral=[0x182843,0xa11232,0x253857,0xf3dfbc,0x08594f,0x721837,0x193646,0x443046,
+ 0x085479,0x674336,0xd97825,0x155048,0xf7e6d5,0x272236,0x62358a,0x8d1035]
 const colors=[null,0x06836b,0x225fae,0x7846ae,0xc62950,0xf6dfc6]
 const gold=0xffbd50,steel=0xbedaff,white=0xf6eee5,ink=0x191830
 const accent=[gold,0xffc873,0xaccfff,0xe12448,0x5ce6bc,0xe6a952,steel,0xefa94b,
@@ -203,13 +203,13 @@ function suitModel(g,i,suit,width,femme,tools){
  const shawl=[1,4,8,10,12,15].includes(i)
  const biker=[6,13,14].includes(i)
  const pale=suit===colors[5]||suit===neutral[3]||suit===neutral[12]
- const lapel=suit===neutral[i]?[0x404963,0x881739,0x365f9a,0xe7bb86,0x005248,0x231933,0x102333,0x382439,
-  0x08465b,0x291b2a,0xc5631c,0x197772,0xe49b93,0x171a33,0x3c285f,0x941b3b][i]:tint(suit,pale?.73:shawl?.53:1.42)
- const inner=[0x17172f,0x2c1b35,white,ink,0xffe5b8,0x301724,0x162137,white,0x14203b,
-  white,0x29203a,white,0x72213b,0x19132c,0x1c1437,white][i]
+ const lapel=suit===neutral[i]?[0x0a1b33,0x7c0b2b,0x17243f,0x4a192b,0x003c33,0x200e22,0x0b1827,0x2a1730,
+  0x003355,0x362024,0x272445,0x093939,0x301932,0x18192b,0x231738,0x5f0c25][i]:tint(suit,pale?.73:shawl?.53:1.42)
+ const inner=[0x0c1227,0x7c0d2c,white,ink,0x072421,0xf1dace,0x1c2639,white,0x0f1f35,
+  0xfadcbf,0x191b34,white,0xffefdf,0x19132c,0x171528,0x380f29][i]
  const broad=[3,5,11,13].includes(i)
- const waist=femme?.196:broad?.274:.236
- const chest=femme?.272:broad?.348:.315
+ const waist=femme?.207:broad?.281:.242
+ const chest=femme?.282:broad?.351:.326
  const section=[
   [-.25,.225,.119,.024],[-.16,.274,.16,.02],[-.035,waist+.018,.159,.016],
   [.06,waist,.164,.018],[.12,waist+.009,.174,.02],
@@ -254,10 +254,10 @@ function suitModel(g,i,suit,width,femme,tools){
  }
  const lapelSize=biker?.224:femme?.194:broad?.268:.237
  for(const s of [-1,1]){
-  if(i===2||i===11){
+  if(i===2||i===11||i===9){
    for(const xx of [.146,.185,.224,.263]){
     const stripe=section.slice(3,10).map(([y,w])=>[y,min(xx,w-.008)-.0018,min(xx,w-.008)+.0018])
-    panel(tint(suit,2),stripe,.004,s,1)
+    panel(tint(suit,i===2?3.1:2.15),stripe,.006,s,1)
    }
   }
   // Three distinct jacket cuts: continuous satin roll, peaked evening
@@ -268,7 +268,8 @@ function suitModel(g,i,suit,width,femme,tools){
    [[-.02,.002,.007],[.068,.025,.092],[.135,.05,.13],[.214,.076,.172],[.269,.094,lapelSize*.925],
     [.31,.108,lapelSize],[.353,.118,lapelSize+.014],[.361,.119,lapelSize-.059],
     [.394,.125,lapelSize-.004],[.442,.115,.171],[.463,.107,.139],[.479,.101,.121]]
-  panel(lapel,shape,.019,s,10,1)
+  if(i===1)continue
+  panel(lapel,shape,.019,s,10,1.36)
   const outer=shape.slice(0,shawl?10:7).map(([y,,x])=>[x*s,y])
   trim(tint(lapel,.4),outer,.0053,false,.017)
   trim(tint(lapel,1.6),outer,.0026,false,.021)
@@ -296,7 +297,7 @@ function suitModel(g,i,suit,width,femme,tools){
  }
  if(i!==5)for(const y of [.013,-.072])
   orb(g,i===6?steel:tint(lapel,.52),0,y,surface(0,y,.026),.017,.017,.011,i===6)
- if([0,1,4,8,10,13,15].includes(i)){
+ if([0,4,8,10,13,15].includes(i)){
   const y=femme?.276:.201
   const chain=d=>trim(accents,[[-.113,.477,.086],[-.105,.43],[-.094,.37],[-.07,d+.05],[-.031,d+.01],[0,d],
    [.031,d+.01],[.07,d+.05],[.094,.37],[.105,.43],[.113,.477,.086]],.0046,true,.032)
@@ -338,9 +339,9 @@ function suitModel(g,i,suit,width,femme,tools){
   panel(tint(linen,.7),[[.181,.203,.26],[.231,.243,.25]],.027)
   trim(tint(suit,.48),[[.166,.18],[.217,.186],[.263,.193]],.01,false,.031)
  }
- if([1,3,4,7,10,12,14,15].includes(i)){
+ if([4,7,10,12,14,15].includes(i)){
   const x=.157,y=.311,z=surface(x,y,.037)
-  if([1,3,12].includes(i)){
+  if(i===12){
    for(let k=0;k<5;k++){
     const a=2*PI*k/5
     const petal=orb(g,jewel,x+.019*sin(a),y+.019*cos(a),z-.011*sin(a),.013,.019,.013,false,9,6)
@@ -351,6 +352,206 @@ function suitModel(g,i,suit,width,femme,tools){
    orb(g,accents,x,y,z,.019,.028,.012,true)
    orb(g,jewel,x,y,z+.01,.012,.019,.009)
   }
+ }
+ // Each character keeps their cut, jewellery and contrast fabric across
+ // all six dye choices. Sewn details follow the same curved cross-sections
+ // as the base garment and are merged into the two body draw calls.
+ const bead=(c,x,y,r=.009,d=.044,metal=true)=>{
+  const z=surface(x,y,d)
+  return orb(g,c,x,y,z,r,r,r,metal,7,5)
+ }
+ const diamond=(x,y,w,h,c,edge=gold,d=.042)=>{
+  trim(edge,[[x,y-h],[x+w,y],[x,y+h],[x-w,y],[x,y-h]],w*.205,true,d)
+  const z=surface(x,y,d+.004)
+  const gem=mesh(g,new T.OctahedronGeometry(1,0),c)
+  gem.scale.set(w*.88,h*.85,w*.72)
+  gem.position.set(x,y,z)
+  gem.rotation.y=1.55*x
+ }
+ const floret=(x,y,c,r)=>{
+  for(let k=0;k<5;k++){
+   const a=k*PI*.4
+   const dx=x+r*.55*sin(a),dy=y+r*.55*cos(a)
+   const petal=orb(g,k%2?tint(c,.68):c,dx,dy,surface(dx,dy,.046),r*.31,r*.55,r*.21,false,8,5)
+   petal.rotation.z=-a
+  }
+  bead(gold,x,y,r*.29,.055)
+ }
+ const studs=(color,from,to,count,depth,r)=>{
+  for(let j=0;j<count;j++){
+   const u=j/(count-1)
+   bead(color,mix(from[0],to[0],u),mix(from[1],to[1],u),r,depth,false)
+  }
+ }
+ if(i===0||i===5||i===8||i===10){
+  // Collar seam and back yoke are also visible from the home seat.
+  const backSeam=(x,y)=>{
+   const j=section.findIndex(row=>row[0]>=y)
+   const midpoint=mix(section[j-1][3],section[j][3],(y-section[j-1][0])/(section[j][0]-section[j-1][0]))
+   return [x,y,2*midpoint-surface(x,y,.006)]
+  }
+  for(const s of [-1,1]){
+   line(g,tint(suit,1.92),[[0,.31],[.071,.316],[.14,.339],[.205,.366],[.259,.391]].map(([x,y])=>backSeam(x*s,y)),.0038)
+   line(g,0xb98348,[[0,.395],[.043,.403],[.09,.422],[.13,.441],[.157,.454]].map(([x,y])=>backSeam(x*s,y)),.0035,true)
+  }
+  orb(g,gold,...backSeam(0,.419),.008,.014,.007,true,8,5)
+  // Raised laurel embroidery and faceted gems around the satin revers.
+  const gilt=i===8?0xeeb558:i===10?0xffb43b:0xd29a49
+  for(const s of [-1,1]){
+   const stem=(x,y)=>[(x+.07+.31*(y-.081))*s,y]
+   trim(gilt,[stem(0,.07),stem(0,.156),stem(0,.215),stem(0,.28),stem(0,.343)],.0037,true,.039)
+   if(i===0||i===8){
+    for(let j=0;j<7;j++){
+     for(const side of [-1,1]){
+      const [x,y]=stem(side*.014,.109+j*.032+.005*side)
+      const leaf=orb(g,j%2?gilt:gold,x,y,surface(x,y,.04),.007,.019,.004,true,6,4)
+      leaf.rotation.z=-s*(.32+side*.65)
+     }
+    }
+   }else{
+    for(let j=0;j<5;j++){
+     const [x,y]=stem(0,.123+j*.049)
+     diamond(x,y,.019,.021,i===5?0xad2850:0x2fc8cf,gilt)
+    }
+   }
+   panel(ink,[[.374,.195,.244],[.39,.158,.28],[.407,.152,.275],[.43,.153,.264],[.442,.168,.214]],.011,s,5,.61)
+   trim(gilt,[[s*.174,.42],[s*.205,.411],[s*.266,.401]],.0047,true,.026)
+  }
+ }
+ if(i===0||i===7||i===9||i===11){
+  // Overlapping waistcoat with graduated buttons, curved pocket chain.
+  const backing=i===9?0x1c3845:i===0?0x202c43:tint(suit,.57)
+  for(const s of [-1,1]){
+   panel(backing,[[-.115,.002,.15],[-.035,-.008,.136],[.06,-.012,.112],[.12,.013,.089],
+     [.17,.04,.078],[.214,.057,.086],[.269,.089,.096],[.31,.112,.117]],.042,s,7,1)
+   trim(tint(backing,1.9),[[s*.119,.31],[s*.088,.26],[s*.04,.17],[s*.009,.12],[0,.044],[0,-.075]],.005,false,.048)
+  }
+  for(const y of [-.057,.011,.079])bead(gold,0,y,.011,.06)
+  if(i===7||i===11){
+   trim(gold,[[.012,.086],[.067,.061],[.118,.055],[.174,.083],[.208,.126]],.0044,true,.063)
+   trim(gold,[[.012,.086],[.071,.033],[.143,.029],[.197,.069],[.208,.126]],.0032,true,.063)
+   diamond(.205,.128,.014,.022,ink)
+  }
+ }
+ if(i===1){
+  // Asymmetric silk cheongsam with a stand collar and plum blossom motif.
+  panel(suit,[[-.08,-.19,.19],[.035,-.196,.196],[.12,-.197,.197],[.214,-.2,.2],
+   [.269,-.21,.21],[.31,-.201,.201],[.37,-.19,.19],[.405,-.18,.18],[.442,-.16,.16],
+   [.463,-.137,.137],[.479,-.107,.107]],.047,1,14,.3)
+  mesh(g,cloth([[.407,.159,.156,.022],[.451,.132,.15,.024],[.48,.121,.136,.028],
+   [.50,.113,.114,.032],[.524,.108,.108,.031],[.529,.106,.106,.033]],22,
+   [.64,.82,.92,1,1.1,.82]),suit)
+  mesh(g,loft([[.523,.111,.111,.031],[.531,.109,.109,.034]],22),gold,true)
+  const cord=[[0,.525,.151],[0,.46,.188],[.05,.408],[.13,.36],[.185,.307],[.207,.24],[.192,.151],[.166,.064],[.155,-.042]]
+  trim(lapel,cord,.012,false,.056)
+  trim(gold,cord,.004,true,.064)
+  for(const [x,y] of [[.015,.445],[.097,.377],[.171,.317],[.202,.242]]){
+   trim(gold,[[x-.026,y-.018],[x-.012,y-.019],[x,y],[x+.01,y+.019],[x+.022,y+.021]],.004,true,.069)
+   bead(gold,x,y,.013,.073)
+  }
+  trim(0x681226,[[-.206,.065],[-.165,.152],[-.054,.233],[-.025,.292]],.006,false,.053)
+  trim(gold,[[-.183,.153],[-.166,.267],[-.188,.366]],.004,true,.059)
+  for(const [x,y,r] of [[-.18,.326,.043],[-.114,.23,.062],[-.153,.19,.033],[-.048,.27,.032],[-.203,.376,.028]]){
+   for(let j=0;j<5;j++){
+    const a=j*1.257,px=x+sin(a)*r*.56,py=y+cos(a)*r*.56
+    const petal=orb(g,j%2?0xffcdad:0xffe6c9,px,py,surface(px,py,.068),.294*r,.49*r,.008,false,7,5)
+    petal.rotation.z=-a
+   }
+   bead(gold,x,y,r*.234,.076)
+  }
+ }
+ if(i===2){
+  // Folded burgundy cravat, tipped with a gold stick pin.
+  for(const s of [-1,1]){
+   panel(0x811c36,[[.255,0,.003],[.31,0,.042],[.37,0,.034],
+    [.405,0,.057],[.435,0,.069],[.47,.029,.064],[.485,.058,.066]],.052,s,6,1.2)
+   trim(0xbb4954,[[s*.062,.455],[s*.021,.406],[-s*.019,.387]],.005,false,.064)
+   trim(0xb4a181,[[s*.124,.39],[s*.132,.367],[s*.159,.336],[s*.22,.347]],.003,false,.034)
+  }
+  diamond(0,.365,.018,.022,0x245483,gold,.074)
+ }
+ if(i===3){
+  floret(.187,.329,0xa5022c,.056)
+  floret(.139,.295,0xe12842,.033)
+  trim(gold,[[.147,.303],[.178,.238],[.222,.241],[.236,.316]],.0038,true,.042)
+  for(const s of [-1,1])trim(gold,[[s*.141,.407],[s*.195,.392],[s*.235,.38]],.004,true,.031)
+ }
+ if(i===4||i===13){
+  // Rolled shearling collar draped over the shoulder, tapered at the tip.
+  const base=i===4?0xecddc7:0x534047
+  for(const s of [-1,1]){
+   const points=[[.129,.009,.011,.215,.082],[.17,.03,.025,.232,.104],[.224,.047,.04,.236,.129],
+    [.288,.065,.055,.218,.173],[.355,.076,.075,.184,.202],[.413,.086,.088,.138,.206],
+    [.452,.082,.099,.085,.19],[.484,.066,.099,.025,.169],[.517,.052,.09,-.011,.164],[.533,.012,.027,-.067,.159]]
+   const collar=cloth(points.map(([y,w,d,z,x])=>[y,w,d,z,0,x*s]),20,[.54,.73,.82,.97,1.15,1,.91,.95,.84,.67])
+   const p=collar.attributes.position
+   for(let k=0;k<p.count;k++){
+    const r=.0045*sin(k*23.51)
+    p.setXYZ(k,p.getX(k)+r,p.getY(k)-r,p.getZ(k)+r)
+   }
+   collar.computeVertexNormals()
+   mesh(g,collar,base)
+   for(let j=2;j<8;j++){
+    const [y,w,d,z,x]=points[j]
+    for(const side of [-1,0,1]){
+     const f=orb(g,tint(base,.95+.15*sin(6.76*j+side*3.39)),s*(x+.66*side*w),y,z+d*(.915-.25*abs(side)),w*.416,.056,.014,false,7,4)
+     f.rotation.z=-s*(.193-.144*side+.225*sin(j))
+    }
+   }
+  }
+ }
+ if(i===5){
+  for(const x of [-.059,-.033,.033,.059])
+   trim(0xa99087,[[x,.188],[x,.269],[x,.349]],.0027,false,.024)
+  for(const y of [.181,.237,.293,.341])bead(ink,0,y,.01,.026,false)
+ }
+ if(i===8||i===10||i===12){
+  // Tiered necklace of individually modelled gems and pearls.
+  const pearls=i===12
+  for(let j=0;j<(i===10?3:2);j++){
+   const h=.387-.042*j
+   const tone=pearls?0xffebde:i===8?0x30cdb8:j===1?0x28c2c4:gold
+   for(let k=0;k<15;k++){
+    const u=(k-7)/7,x=.114*u,y=h+(.467-h)*u*u
+    bead(tone,x,y,(pearls?.0125:.01)-.0018*u*u,.045,!pearls&&tone===gold)
+   }
+  }
+  if(!pearls)diamond(0,i===8?.325:.28,.023,.03,i===8?0x0c9c8d:0x28c2c4,gold,.054)
+ }
+ if(i===9||i===12){
+  // Windowpane checks on the front panels.
+  const check=tint(suit,.56)
+  for(const s of [-1,1]){
+   for(const x of [.137,.19,.243])
+    panel(check,section.slice(3,11).map(([y,w])=>[y,min(w-.007,x)-.002,min(w-.007,x)+.002]),.005,s,1)
+   for(const y of [.074,.13,.186,.242,.298,.354,.41]){
+    const end=.208+.068*smooth(.06,.28,y)
+    panel(check,[[y,.091,end],[y+.004,.091,end]],.008,s,9)
+   }
+  }
+  if(i===12)for(const s of [-1,1]){
+   studs(white,[s*.053,.098],[s*.144,.34],12,.041,.008)
+   studs(white,[s*.143,.361],[s*.125,.443],5,.036,.008)
+  }
+ }
+ if(i===6||i===14){
+  const trimColor=i===6?0x66ebf8:0xf0d4ff
+  for(const s of [-1,1]){
+   panel(ink,[[.07,.128,.173],[.12,.14,.247],[.214,.19,.262],[.269,.224,.269],[.31,.257,.28],[.322,.27,.278]],.012,s,6,.61)
+   trim(trimColor,[[s*.184,.19],[s*.215,.239],[s*.242,.283]],.011,false,.028)
+   for(let n=0;n<3;n++){
+    const y=.399+n*.018
+    trim(trimColor,[[s*.176,y+.022],[s*.216,y+.011],[s*.261,y]],.005,false,.026)
+   }
+  }
+  diamond(.137,.287,.031,.043,suit,steel)
+ }
+ if(i===15){
+  floret(-.132,.315,0xce2640,.067)
+  floret(-.179,.35,0x9f1835,.05)
+  floret(-.127,.371,0xff586a,.032)
+  trim(gold,[[-.109,.42],[-.033,.352],[.036,.334],[.111,.343],[.167,.393]],.0035,true,.055)
+  diamond(.061,.313,.015,.025,0xe32848,gold,.053)
  }
 }
 // Independently pose the thumb and first finger for pinches, signs and a
@@ -423,19 +624,60 @@ function arm(root,s,i,suit,size,shoulderX,t){
  const {mesh,orb,rod}=t
  const upper=child(root),lower=child(root)
  const {hand,prox,tips,index,tip,thumb}=glove(root,s,i,size,t)
- const whiteCuff=[2,7,9,11].includes(i),puff=[1,8,10,12,15].includes(i)
- const cap=puff?.131:[3,5,11,13].includes(i)?.125:.117
+ const whiteCuff=[2,5,7,9,11].includes(i),puff=[1,4,8,10,12,15].includes(i)
+ const cap=puff?.118:[3,5,11,13].includes(i)?.12:.111
+ const sleeve=i===11?white:i===7?0xe3cabb:i===15||i===6?ink:suit
  mesh(upper,cloth([[-.114,.031,.03],[-.101,.07,.069],[-.079,.1,.092],
    [-.044,cap*.979,cap*.951],[.009,cap,cap],[.066,cap*.95,cap*.96],
    [.123,.097,.098],[.181,.089,.09],[.27,.082,.083],[.301,.086,.083],
    [.319,.081,.079],[.347,.085,.082],[.377,.085,.083],[.413,.073,.068],
    [.439,.054,.054],[.454,.025,.025]],16,
-   [.92,1.04,1.14,1.11,1.05,.99,.92,.89,.85,.84,.73,.83,.88,.78,.68,.62]),suit)
+   [.92,1.04,1.14,1.11,1.05,.99,.92,.89,.85,.84,.73,.83,.88,.78,.68,.62]),sleeve)
  mesh(lower,cloth([[-.075,.017,.016],[-.064,.049,.048],[-.042,.069,.065],[-.013,.084,.083],
    [.028,.09,.088],[.056,.087,.086],[.078,.09,.087],[.094,.085,.082],
    [.176,.079,.079],[.256,.073,.071],[.287,.074,.071],[.302,.075,.073],[.312,.07,.068]],16,
-   [.68,.77,.87,.91,1,.83,.97,1.02,1,.88,.8,.92,.63]),suit)
- const cuff=whiteCuff?white:i===3?ink:tint(suit,.63)
+   [.68,.77,.87,.91,1,.83,.97,1.02,1,.88,.8,.92,.63]),sleeve)
+ // Sleeves rotate about the arm axis; circumferential details remain
+ // attached when the hand travels from the rail to the player's face.
+ const band=(target,c,start,end,r0,r1=r0,metal=false)=>rod(target,c,[0,start,0],[0,end,0],r0,r1,metal,16)
+ const piping=i===6?0x56dce5:i===14?0xbf9bf6:gold
+ if(i===0||i===5||i===8||i===10||i===13){
+  band(lower,tint(sleeve,.39),.21,.291,.078,.075)
+  for(const y of [.215,.271,.286])band(lower,gold,y,y+.007,.079-.039*(y-.215),.078-.039*(y-.215),true)
+  if(i!==13)for(let k=0;k<7;k++){
+   const a=k*PI/3.5
+   orb(lower,k%2===0?gold:accent[i],.077*sin(a),.245,.077*cos(a),.007,.015,.007,true,6,4)
+  }
+ }
+ if(i===6||i===13||i===14){
+  band(upper,ink,.096,.22,.11,.091)
+  for(let n=0;n<4;n++){
+   const y=.106+.028*n,r=.111-.0044*n
+   const c=n!==0?tint(sleeve,.78):piping
+   band(upper,c,y,y+.018,r,r-.002)
+  }
+  band(lower,tint(sleeve,.52),.109,.28,.085,.074)
+  for(const y of [.118,.151,.262])band(lower,piping,y,y+(y===.151?.036:.009),.086-.06*(y-.118))
+ }
+ if(i===7||i===11){
+  band(upper,suit,.142,.211,.102,.093)
+  for(const y of [.145,.197])band(upper,gold,y,y+.008,y<.15?.103:.096,undefined,true)
+ }
+ if(i===4||i===15){
+  mesh(upper,cloth([[-.115,.029,.025],[-.107,.067,.065],[-.089,.103,.096],[-.051,.122,.121],
+    [.01,.124,.124],[.064,.117,.117],[.099,.111,.107],[.111,.105,.102]],18,
+    [.81,.93,.89,1.11,1.08,1,.91,.7]),i===15?suit:0xede0d2)
+  band(upper,i===15?gold:0xceac91,.098,.111,.112,.107,true)
+ }
+ if(i===12||i===1){
+  band(lower,i===12?ink:0x670e24,.232,.299,.077,.076)
+  for(const y of [.231,.292])band(lower,gold,y,y+.006,.078,undefined,true)
+ }
+ if([2,3,9,15].includes(i)){
+  for(let n=0;n<4;n++)
+   orb(lower,i===15?0xffe4d1:gold,-s*.04,.211+.026*n,.063,.009,.01,.008,true,7,5)
+ }
+ const cuff=whiteCuff?white:i===3||i===15?ink:tint(suit,.63)
  rod(lower,cuff,[0,.305,0],[0,.341,0],.067,.064,false,12)
  if(puff||i===0||i===5||i===13)
   rod(lower,i===13?steel:gold,[0,.313,0],[0,.317,0],.068,.067,true,16)
@@ -514,9 +756,9 @@ export function actor(avatarIndex=0,colorIndex=0){
  suitModel(body,i,suit,width,femme,t);batch(body)
  const head=face(i,skin[i])
  body.add(head.root)
- head.root.position.set(0,.568,.055)
- head.root.scale.setScalar(1.16)
- const span=(femme?.263:.307)*width
+ head.root.position.set(0,.57,.05)
+ head.root.scale.setScalar(.98)
+ const span=(femme?.268:.32)*width
  const right=arm(root,-1,i,suit,size,span,t), left=arm(root,1,i,suit,size,span,t)
  const turn=point()
  const spine=point()
@@ -590,6 +832,24 @@ export function actor(avatarIndex=0,colorIndex=0){
     pose(lead,habit,.129,.35,.341,1.15,.48,2.162,.344)
    }
   }
+  // Reactions follow a personal style. The same player can also trigger
+  // each gesture directly. Keep one timeline, including the recovery.
+  const result=action
+  if(action==='win')action=({3:'victory',6:'disco',8:'bow',10:'disco',14:'victory',15:'kiss'})[i]||action
+  if(action==='lose')action=({1:'doubt',3:'angry',4:'bow',6:'despair',9:'facepalm',10:'doubt',11:'respect',12:'despair',14:'angry',15:'facepalm'})[i]||action
+  if(result==='win'||result==='lose'){
+   const catchBreath=pulse(e,.025,.162,.22,.47)
+   const eyeContact=pulse(e,.36,.75,1.74,2.42)
+   const won=result==='win'
+   pitch+=.082*catchBreath
+   nod+=.111*catchBreath
+   surprise+=.68*catchBreath
+   smile+=won?.36*eyeContact:0
+   talk+=catchBreath*.42
+   eyesY=mix(eyesY,-.04,eyeContact)
+   eyesX=mix(eyesX,.13*dominant,eyeContact)
+   pan=mix(pan,.04*dominant,eyeContact)
+  }
   if(action==='peek'){
    // A glance, a reach, and only then a look. The far palm screens the edges
    // while thumb and index flex around the near corner. Keep timing common
@@ -658,7 +918,7 @@ export function actor(avatarIndex=0,colorIndex=0){
    nod=mix(nod,.035,hush)
    tilt=mix(tilt,-.053*dominant,hush)
    smile+=.305*hush
-   pose(lead,hush,.057,.514+(1-size)*.122,.347,.186,1.425,.113,.914)
+   pose(lead,hush,.057,.491+(1-size)*.122,.334,.186,1.425,.113,.914)
    lead.pointer=mix(lead[6],.011,hush)
   }else if(action==='facepalm'){
    const cover=pulse(e,0,.46,1.83,2.53)
@@ -672,7 +932,7 @@ export function actor(avatarIndex=0,colorIndex=0){
    smile*=1-cover
    blink+=.97*cover
    const specs=i===5||i===7||i===12
-   pose(lead,cover,.066+shake*dominant,.658+.05*(1-size),specs?.556:.513,.69,1.227,3.021,.042)
+   pose(lead,cover,.066+shake*dominant,.636+.05*(1-size),specs?.519:.479,.69,1.227,3.021,.042)
    pose(other,cover,.217,.082,.532,.865,.092,.162,.196)
   }else if(action==='salute'){
    const lift=pulse(e,0,.389,1.44,2.24),send=pulse(e,1.08,1.57,1.83,2.16)
@@ -682,7 +942,113 @@ export function actor(avatarIndex=0,colorIndex=0){
    smile+=.544*lift
    nod+=.136*pulse(e,.49,.76,1,1.43)
    tilt+=.054*dominant*lift
-   pose(lead,lift,.296+.098*send,.847+.038*send,.278+.18*send,1.51-.611*send,.462,.419,.028)
+   pose(lead,lift,.296+.098*send,.814+.038*send,.255+.18*send,1.51-.611*send,.462,.419,.028)
+  }else if(action==='kiss'){
+   const touch=pulse(e,0,.41,.85,1.28),blow=pulse(e,.789,1.32,1.81,2.56)
+   const hold=max(touch,blow)
+   pitch=mix(pitch,.038+.134*blow,hold)
+   nod=mix(nod,-.07+.052*blow,hold)
+   roll*=1-hold
+   yaw*=1-hold
+   pan*=1-hold
+   blink+=touch*.874
+   tilt+=dominant*.154*blow
+   talk+=.42*pulse(e,.47,.68,1.04,1.46)
+   smile+=.77*blow
+   pose(lead,hold,.063+.196*blow,.499+.11*(1-size)-.091*blow,.355+.295*blow,.741-.76*blow,1.531-1.498*blow,2.48+.562*blow,.056)
+   pose(other,.92*hold,.21,.088,.525,.573,.071,.157,.215)
+  }else if(action==='point'){
+   const extend=pulse(e,.016,.427,1.74,2.413),skip=pulse(e,.509,.754,.813,1.048)+pulse(e,1.13,1.39,1.46,1.698)
+   const wind=pulse(e,.012,.321,.351,.54)
+   pitch+=.09*extend
+   nod+=.117*skip
+   frown+=.33*extend
+   smile+=.39*extend
+   pan+=dominant*.239*extend
+   tilt+=.104*dominant*extend
+   pose(lead,extend,.257,.366+.084*wind-.061*skip,.638-.253*wind,-.345+.252*wind,.26+.78*wind-.238*skip,.987,.887)
+   lead.pointer=mix(lead[6],.064,extend)
+   pose(other,extend,.145,.082,.564,1.18,.086,.096,.336)
+  }else if(action==='doubt'){
+   const recoil=pulse(e,.022,.369,.91,1.26),search=pulse(e,.619,1.046,1.947,2.62)
+   const shake=sin(9*e)*search
+   pitch+=.131*search-.195*recoil
+   nod+=.131*search-.123*recoil
+   pan+=dominant*.118*recoil+.263*shake
+   tilt+=dominant*(.115*recoil-.149*search)
+   talk+=.589*recoil+.232*search
+   surprise+=.921*recoil
+   frown+=.964*search
+   smile*=1-event
+   blink+=.32*search
+   pose(lead,event,.322+.061*shake,.376+.158*recoil,.44,.15+.51*search,1.37-.46*search,2.983,.119)
+   pose(other,event,.274,.249+.116*recoil,.466,.215,.39,2.884,.191)
+  }else if(action==='pray'){
+   const hope=pulse(e,0,.512,1.924,2.607)
+   const lift=.023*cos(6*e)
+   yaw*=1-hope
+   roll*=1-hope
+   pitch=mix(pitch,.071,hope)
+   nod=mix(nod,-.165+.065*sin(6*e),hope)
+   eyesY=mix(eyesY,.67,hope)
+   blink+=pulse(e,.581,.792,1.53,1.787)
+   smile+=.242*hope
+   for(const h of [a,b])pose(h,hope,.036*size,.35+lift,.472,.01,1.45,1.58,.054)
+  }else if(action==='bow'){
+   const gather=pulse(e,0,.492,1.898,2.46)
+   const bow=pulse(e,.267,.856,1.296,1.889)
+   const open=pulse(e,1.509,1.958,2.076,2.442)
+   yaw*=1-bow
+   pitch=mix(pitch,.357,bow)
+   roll=mix(roll,-dominant*.096,bow)
+   nod=mix(nod,.389,bow)
+   blink+=.889*bow
+   smile+=.537*gather
+   pose(lead,gather,.113+.241*open,.355-.109*bow,.313+.158*bow+.149*open,1.291-1.668*open,.271,1.733+1.011*open,.126)
+   pose(other,gather,.371,.079,.435,.426,.031,.086,.155)
+  }else if(action==='disco'){
+   const dance=pulse(e,0,.303,2.049,2.754)
+   const sway=cos(e*7.68),dip=sin(e*7.68)
+   tilt+=.15*dance*dip
+   yaw+=.285*sway*dance
+   nod+=.093*cos(15.36*e)*dance
+   roll+=.149*sway*dance
+   pitch-=.072*dance
+   smile+=.863*dance
+   blink+=.52*dance
+   talk+=.262*flourish
+   for(const h of [a,b]){
+    const hi=h===lead?1:-1
+    pose(h,dance,.385+.076*dip*hi,.587+.246*sway*hi,.289+.104*dip*hi,.24+.392*dip*hi,1.312-.221*sway*hi,1.24,.913)
+    h.pointer=mix(h[6],.009,dance)
+   }
+  }else if(action==='victory'){
+   const lift=pulse(e,.087,.576,1.928,2.683)
+   const build=pulse(e,0,.24,.271,.453),pump=pulse(e,.741,.986,1.082,1.401)+.64*pulse(e,1.483,1.67,1.79,2.091)
+   pitch+=.147*build-.184*lift+.082*pump
+   nod+=.225*build-.189*lift+.176*pump
+   pan+=.188*dominant*sin(4*e)*lift
+   smile+=.93*lift
+   blink+=.44*pump
+   talk+=.74*lift*(1-.59*pump)
+   for(const h of [a,b]){
+    const delay=h===lead?0:.094
+    pose(h,build,.219,.351,.412,.459,1.2,1.473,.945)
+    pose(h,lift,.456+.024*beat,.794-.24*pump-delay,.22+.12*pump,.33-.51*pump,1.378,1.586,.98)
+   }
+  }else if(action==='despair'){
+   const cover=pulse(e,.06,.54,1.883,2.54)
+   const sink=pulse(e,.372,.905,1.664,2.267)
+   const shake=sin(7.62*e)*sink
+   yaw*=1-cover
+   roll*=1-cover
+   pan=mix(pan,.109*shake,cover)
+   pitch=mix(pitch,.066+.162*sink,cover)
+   nod=mix(nod,.146+.139*sink,cover)
+   smile*=1-cover
+   frown+=.852*cover
+   blink+=.942*cover
+   for(const h of [a,b])pose(h,cover,.093+.021*shake*(h===a?-1:1),.615-.048*sink+.074*(1-size),.366+.132*sink+(i===5||i===7||i===12?.037:0),.465,1.388-.111*sink,2.831,.063)
   }else if(action==='check'){
    const tap=pulse(e,.04,.24,1,1.39)
    const dip=(.5-.5*cos(e*14))*tap
@@ -727,7 +1093,7 @@ export function actor(avatarIndex=0,colorIndex=0){
    frown+=toss?.34*reach:0
    pose(lead,reach,.23-release*(toss?.151:.042),.119+.016*release,.551+.169*release,.16+release*(toss?.71:.14),-.101+.12*release,.114+.64*release,(1-release)*.38+.051)
    pose(other,reach*.6,.31,.072,.451,.22,.042,.24,.22)
-  }else if(action==='clap'||(action==='win'&&(i===1||i===10||i===15))){
+  }else if(action==='clap'||(action==='win'&&i===1)){
    const clap=.5-.5*cos(12.5*e)
    const applause=pulse(e,0,.43,2.01,2.68)
    for(const h of [a,b])pose(h,applause,.061+.143*clap,.343+.034*beat,.483,.145,.81,1.54,.03)
@@ -738,7 +1104,7 @@ export function actor(avatarIndex=0,colorIndex=0){
    const rise=pulse(e,0,.36,1.98,2.83)
    const jump=pulse(e,.18,.39,.53,.95)
    const cheers=action==='fire'
-   const calm=!cheers&&[2,5,7,8,11,12,13].includes(i)
+   const calm=!cheers&&[2,5,7,11,12,13].includes(i)
    smile+=rise*(calm?.63:.96)
    surprise+=jump*.47
    pitch-=.142*rise
@@ -749,9 +1115,9 @@ export function actor(avatarIndex=0,colorIndex=0){
     if(i===2||i===11)pose(lead,rise,.223,.382+.058*beat,.444,.21,.99,1.48,.19)
     if(i===5||i===12){
      pan-=.172*rise
-     pose(lead,rise,.237,.624,.198,.88,.984,1.31,.32)
+     pose(lead,rise,.23,.596,.18,.88,.984,1.31,.32)
     }
-    if(i===7||i===8||i===13){
+    if(i===7||i===13){
      pitch+=.185*rise
      pose(lead,rise,.148,.323,.347,1.35,.235,2.476,.11)
      pose(other,rise,.207,.096,.518,.25,.129,.18,.31)
@@ -760,14 +1126,14 @@ export function actor(avatarIndex=0,colorIndex=0){
    }else{
     roll+=dominant*.083*rise
     const punch=.632+.225*jump+.09*beat
-    const high=cheers||i===3||i===6||i===14
+    const high=cheers||i===9
     pose(lead,rise,.404,punch,.287,.44,1.37,1.5,.97)
     if(high)pose(other,rise,.444,.653-.086*beat,.278,.53,1.27,1.5,.98)
     else pose(other,rise,.293,.222,.457,.43,.417,1.79,.74)
    }
   }else if(action==='lose'||action==='angry'){
    const angry=action==='angry'
-   const calm=action==='lose'&&[2,4,5,7,8,11,13].includes(i)
+   const calm=action==='lose'&&[2,5,7,8,13].includes(i)
    frown+=event*(calm?.58:.93)
    smile*=1-event
    nod+=event*(calm?.19:.31)

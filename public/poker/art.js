@@ -1,3 +1,4 @@
+import {openHands} from './finale.js'
 import {hint} from './hints.js'
 export const $=id=>document.getElementById(id)
 export const num=n=>Number(n).toLocaleString('ru-RU').replace(/\s/g,' ')
@@ -19,8 +20,8 @@ link:'M8.5 15.5l7-7M10 7l2-2a5 5 0 0 1 7 7l-2 2M14 17l-2 2a5 5 0 0 1-7-7l2-2',re
 export const icon=k=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'
 for(const i of document.querySelectorAll('[data-i]'))i.outerHTML=icon(i.dataset.i)
 export const colors=['#eac583','#41cead','#639cf9','#cb9cff','#f2667c','#eef2ff']
-export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤','👋','🤷','🫶','🤫','🤦','🫡']
-export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада','Привет','Не знаю','Сердце','Тише','Вот это да','Честь']
+export const emoji=['👏','😂','😎','🤔','😮','🔥','🤝','😤','👋','🤷','🫶','🤫','🤦','🫡','😘','🫵','🤨','🤞','🙇','🕺','🙌','😩']
+export const titles=['Аплодисменты','Смех','Спокойствие','Сомнение','Удивление','Огонь','Уважение','Досада','Привет','Не знаю','Сердце','Тише','Вот это да','Честь','Воздушный поцелуй','Твой ход','Не верю','На удачу','Поклон','Танец','Триумф','Вот досада']
 export function portrait(n=0,color=0){
  const a=Number(n)&15,c=colors[color]?color:0
  return '<span class="portrait face'+a+'" style="--cast-x:'+(a%4)*100/3+'%;--cast-y:'+Math.floor(a/4)*100/3+'%;--accent:'+colors[c]+'">'+(c?'<i></i>':'')+'</span>'
@@ -48,9 +49,39 @@ function markCards(id,mask,offset){
  const cards=$(id).querySelectorAll('.card')
  cards.forEach((el,i)=>el.classList.toggle('inCombination',!!(mask&(1<<(i+offset)))))
 }
+function showResults(scene,rows,key){
+ const tray=$('showdown')
+ document.body.classList.toggle('showdown',!!rows.length)
+ scene.shown=rows
+ tray.hidden=!rows.length
+ if(!rows.length){if(tray.dataset.cache)set('showdown','');return}
+ // Preserve buttons on repeated polls. A new hand always gets a fresh entrance.
+ if(tray.dataset.deal!==key){tray.dataset.deal=key;tray.dataset.cache=''}
+ const markup=rows.map((p,i)=>{
+  const name=esc(p.id===scene.me.id?'Вы':p.name)
+  const caption=name+' · '+esc(p.hand.detail)+(p.win?' · +'+num(p.win):'')
+  const cards=p.cards.map(c=>{
+   const suit=suits[c[1]],rank=c[0]==='T'?'10':c[0]
+   const lit=p.win&&p.hand.core.includes(c)
+   return '<i class="'+('dh'.includes(c[1])?'ruby':'ink')+(lit?' lit':'')+'">'+rank+'<em>'+suit+'</em></i>'
+  }).join('')
+  return '<button type="button" class="openSeat'+(p.win?' paid':'')+'" data-hand="'+i+'" title="'+caption+'" aria-haspopup="dialog" aria-label="Разбор руки · '+caption+'">'+
+   '<b>'+(p.win?'♛ ':'')+name+'</b><span>'+cards+'</span><small>'+esc(p.hand.label)+'</small></button>'
+ }).join('')
+ set('showdown',markup)
+}
 export function pocket(scene,hero,key){
  const hand=$('hand'),label=$('combo')
  if(scene.key!==key){scene.key=key;scene.peek=false;scene.known=false;scene.analysis=null}
+ if(scene.shown?.length){
+  scene.peek=false
+  scene.analysis=null
+  hand.hidden=label.hidden=true
+  hand.replaceChildren()
+  lastHero=''
+  markCards('board',scene.shown.reduce((v,p)=>p.win?v|p.hand.marks:v,0),0)
+  return
+ }
  if(!hero||hero.cards.length!==2){
   hand.hidden=true;hand.replaceChildren();lastHero=''
   scene.analysis=null
@@ -93,6 +124,8 @@ export function paint(scene){
  const hero=people.find(p=>p.id===me.id)
  const places=hero||folk.length===6?positions[folk.length]:positions[folk.length+1].slice(1)
  const key=(room?.code||scene.practiceId)+'-'+(g?.hand||0)
+ const rows=openHands(g)
+ showResults(scene,rows,key)
  let portraits='',badges='',tokens=''
  shown.clear()
  if(!hero&&room&&people.length<6)shown.set(me.id,0)
@@ -105,7 +138,7 @@ export function paint(scene){
   const status=won? '+'+num(p.win):p.folded?'Пас':p.allIn?'Олл-ин':p.last
   const plaque='<span class="tagName">'+(mine?'Вы':esc(p.name))+(room&&p.bot?'<small>БОТ</small>':'')+'</span><span class="money"><span class="token"></span>'+num(p.stack)+'</span>'
   badges+='<div class="badge '+cl+'" style="--accent:'+accent+'">'+
-    (playing&&pos!==0&&!p.folded?'<div class="pocket">'+pair([])+'</div>':'')+
+    (playing&&pos!==0&&!p.folded?'<div class="pocket'+(rows.length?' reveal':'')+'">'+pair(rows.length?p.cards:[])+'</div>':'')+
     '<div class="nameplate">'+(pos===0?'<span class="heroFace">'+portrait(p.avatar,p.color)+'</span>':'')+
     '<span class="who">'+plaque+'</span>'+(active?'<div class="timebar"></div>':'')+'</div>'+
     (idx===g?.dealer?'<span class="dealer" title="Позиция баттона">D</span>':'')+

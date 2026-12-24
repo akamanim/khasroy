@@ -223,7 +223,7 @@ export async function talk(text='',reaction=-1){
     off=false
     if(local!==hand||!local)return
     const bot=local.players.filter(p=>p.bot)[Math.floor(Math.random()*5)]
-    const m={...msg,id:crypto.randomUUID(),sender:bot.id,name:bot.name,at:Date.now(),reaction:reaction<0?7*(Math.random()>.8):[0,1,2,6][Math.floor(Math.random()*4)],text:''}
+    const m={...msg,id:crypto.randomUUID(),sender:bot.id,name:bot.name,at:Date.now(),reaction:reaction<0?7*(Math.random()>.8):[0,1,2,6,9,12,13,15,16,18,19,20][Math.floor(Math.random()*12)],text:''}
     S.chat.push(m);notify()
   },1500)
  }
@@ -243,12 +243,13 @@ function cover(){
 export function peek(){
  if(S.peek)return cover()
  const p=S.game?.players?.find(p=>p.id===S.me.id)
- if(!p?.cards?.length)return
+ if(!p?.cards?.length||S.game.showdown&&!p.folded)return
  S.stage?.finishDeal()
  if(S.game.phase!=='end')startClock()
  S.peek=true;S.known=true
  pocket(S,p,S.key)
  clearTimeout(peekTimeout);peekTimeout=setTimeout(cover,4800)
+ if(S.game.phase==='end'||p.folded)return
  S.stage?.peek(S.me.id)
  if(S.room)send('peek').catch(()=>toast('Не удалось передать жест за стол.'))
 }

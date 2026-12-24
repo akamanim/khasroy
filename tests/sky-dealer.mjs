@@ -57,16 +57,17 @@ for(let n=2;n<=6;n++){
  frame(t);send()
  const stage=run(t+.81)
  assert.equal(stage.mode,'shuffle')
+ assert.equal(stage.close,1)
  const flex=find('Riffle & bridge')[0]
  assert(flex.geometry.attributes.position.array.every(Number.isFinite))
  assert(flex.geometry.attributes.position.array.some((x,i)=>i%3===1&&x>.075))
  assert.equal(find('Pocket back').length,0)
- run(t+1.94+.199/2)
+ assert.equal(run(t+1.94+.199/2).close,1)
  const [flight]=pocketCheck(1)
  assert(flight.position.distanceTo(dealer.root.position.clone().add(new T.Vector3(...release)))<1e-6)
  send();rotate();send()
  run(t+2.44);rotate();send()
- run(t+5.4)
+ assert.equal(run(t+5.4).close,0)
  assert(!dealer.opening)
  const order=pocketCheck(n*2)
  order.forEach((c,i)=>{
@@ -125,7 +126,9 @@ const online=(phase,event,hand=9)=>dealer.sync({key:'online'+hand,room:'A',onlin
 online('preflop',null)
 assert.equal(run(clock+.55).mode,'shuffle')
 online('preflop',{action:'check'})
-assert.equal(run(clock+.69).mode,'deal')
+const pitch=run(clock+.69)
+assert.equal(pitch.mode,'deal')
+assert.equal(pitch.close,1)
 run(clock+2.5)
 pocketCheck(12)
 online('flop',{action:'call'},10)
@@ -185,3 +188,121 @@ for(const narrow of [false,true]){
 }
 console.log('PASS Near-edge curl and private gold outlines at all six seats on both screen layouts')
 console.log('PASS Lia: 2–6 seats, button order, pitch origin, hands, sound cues, folds, street changes, collection, resize, skip, privacy, room updates and reconnect')
+
+// Until every public condition is met, even asking for a hand throws. This
+// includes the winner of an uncontested pot after a complete five-card board.
+users.clear()
+dealer.sync({game:null},clock)
+function state(key,players,game={},online=true){
+ return {key,players,room:'test',online,game:{phase:'end',showdown:true,board:community,dealer:0,...game}}
+}
+for(const [key,game] of [['river',{phase:'river'}],['missing',{showdown:undefined}],
+ ['folds',{showdown:false}],['partial',{board:community.slice(0,4)}],['solo',{}]]){
+ const p=players(6)
+ if(key==='solo')p.slice(1).forEach(x=>x.folded=true)
+ dealer.sync(state(key,p,game),clock)
+ frame(clock+.01)
+ pocketCheck(12)
+ assert.equal(find('Showdown',false).length,0)
+}
+const hands=[['Ad','As'],['Js','8s'],['Kc','Qh'],['Tc','Kh'],['2s','7h'],['Jd','4s']]
+function printable(n,fold=-1){
+ return players(n).map((p,i)=>i===fold?Object.assign(p,{folded:true}):
+  {pos:p.pos,id:p.id,cards:hands[i],win:i===0?380:0})
+}
+function checkFaceUp(p){
+ const seen=find('Showdown')
+ const visible=p.filter(s=>!s.folded&&s.cards.length===2)
+ assert.equal(seen.length,2*visible.length)
+ const names=seen.map(m=>{
+  const print=m.children.find(c=>c.name.startsWith('Card ')&&c.name!=='Card back')
+  assert(print?.visible)
+  const normal=new T.Vector3(0,1,0).transformDirection(print.matrixWorld)
+  assert(normal.y>.999,'incorrect face orientation')
+  return print.name.slice(5)
+ })
+ assert.deepEqual(names.sort(),visible.flatMap(s=>s.cards).sort())
+ const boxes=seen.concat(find('Community')).map(m=>new T.Box3().setFromObject(m.children[0]))
+ for(let i=0;i<boxes.length;++i)for(let j=0;j<i;++j){
+  const a=boxes[i],b=boxes[j]
+  assert(a.min.x>b.max.x||a.max.x<b.min.x||a.min.z>b.max.z||a.max.z<b.min.z,'overlapping cards')
+ }
+}
+for(const narrow of [false,true]){
+ dealer.layout(seats(narrow),narrow)
+ for(let n=2;n<=6;++n){
+  const key='show-'+narrow+n,online=n%2===0
+  const hidden=players(n)
+  const p=printable(n,n>2?1:-1)
+  const prior=state(key,hidden,{phase:'river',showdown:false},online)
+  const complete=state(key,p,{},online)
+  dealer.sync(prior,clock)
+  dealer.skip()
+  frame(clock+.04)
+  pocketCheck(2*n)
+  const start=clock
+  sounds.length=0
+  dealer.sync(complete,start)
+  const end=dealer.until
+  assert(Math.abs(end-start-(online?.72:.86))<1e-6)
+  frame(start+.01)
+  assert(!find('Showdown').some(m=>m.children.some(o=>o.visible&&o.name!=='Card back')))
+  assert.equal(run(start+.31).mode,'reveal')
+  assert(find('Showdown').some(m=>m.position.y>.08))
+  dealer.sync(complete,clock)
+  assert.equal(dealer.until,end)
+  run(end+.25)
+  assert.deepEqual(sounds,['flick'])
+  checkFaceUp(p)
+  const marks=find('Local combination')
+  assert.equal(marks.length,3)
+  assert.deepEqual(marks.map(m=>m.parent.children.find(o=>o.name.startsWith('Card ')&&o.name!=='Card back').name).sort(),
+   ['Card Ac','Card Ad','Card As'])
+  dealer.layout(seats(!narrow),!narrow)
+  frame(clock+.01)
+  checkFaceUp(p)
+  dealer.layout(seats(narrow),narrow)
+  const next=state('after-'+key,hidden,{phase:'preflop',showdown:false,board:[]},online)
+  dealer.sync(next,clock)
+  assert.equal(frame(clock+.04).mode,'gather')
+  run(clock+1.16)
+  assert.equal(find('Showdown',false).length,0)
+ }
+}
+const open=printable(6,5)
+dealer.sync(state('reconnect',open),clock)
+assert.equal(frame(clock+.01).mode,'idle')
+checkFaceUp(open)
+assert.equal(find('Pocket back').length,2)
+// Split pot on a shared straight. Both hands turn over, but none of the
+// pocket cards should get the viewer's old private highlight.
+const split=printable(2)
+split[0].win=split[1].win=150
+dealer.sync({...state('split',split,{board:['2s','3d','4h','5c','6s']}),me:'p0',marks:127},clock)
+frame(clock+.01)
+checkFaceUp(split)
+assert.equal(find('Local combination').length,5)
+assert(find('Local combination').every(m=>m.parent.name==='Community'))
+// Incomplete public packets must not turn up any private hands.
+const missing=printable(6)
+missing[1].cards=[]
+dealer.sync(state('partial',missing),clock)
+frame(clock+.01)
+pocketCheck(12)
+// A preflop all-in runs out the board first. Reduced motion skips to the
+// same face-up result, without zoom, sound, or an extra reveal on the poll.
+dealer.sync(state('all-in',players(6),{phase:'preflop',showdown:false,board:[]}),clock)
+dealer.skip()
+const runout=state('all-in',open)
+dealer.sync(runout,clock)
+assert(dealer.until>clock+1.6)
+frame(clock+.2)
+assert(!find('Showdown').some(m=>m.children.some(o=>o.visible&&o.name!=='Card back')))
+sounds.length=0
+assert.equal(frame(clock+.1,true).close,0)
+checkFaceUp(open)
+dealer.sync(runout,clock)
+assert.equal(frame(clock+.25).mode,'idle')
+checkFaceUp(open)
+assert.deepEqual(sounds,[])
+console.log('PASS Verified showdown only, face-up prints, split lanes, gold winners, collection, all-in, reconnect, reduced motion, online and local pitch camera')

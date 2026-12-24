@@ -607,7 +607,10 @@ export function tick(g, now) {
 }
 export function view(g, id) {
     const hero = g.players.find((p)=>p.id === id);
+    const showdown = g.phase === "end" && g.showdown === true &&
+        g.board.length === 5 && g.players.filter(p => !p.folded).length >= 2;
     return {
+        showdown, endedAt: g.endedAt,
         hand: g.hand,
         phase: g.phase,
         turn: g.turn,
@@ -650,7 +653,7 @@ export function view(g, id) {
                 win: p.win,
                 item: p.item ?? 0,
                 peekAt: p.peekAt ?? 0,
-                cards: p.id === id ? [
+                cards: p.id === id || (showdown && !p.folded) ? [
                     ...p.cards
                 ] : []
             }))

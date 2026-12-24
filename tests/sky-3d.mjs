@@ -5,7 +5,7 @@ import * as T from '../public/poker/three/three.js'
 import {actor} from '../public/poker/three/actors.js'
 import {seats} from '../public/poker/three/loft.js'
 import {software} from '../public/poker/three/soft.js'
-const actions=['idle','check','bet','fold','win','lose','talk','clap','laugh','cool','think','wow','fire','respect','angry','peek','call','raise','allin','wave','shrug','heart','shush','facepalm','salute']
+const actions=['idle','check','bet','fold','win','lose','talk','clap','laugh','cool','think','wow','fire','respect','angry','peek','call','raise','allin','wave','shrug','heart','shush','facepalm','salute','kiss','point','doubt','pray','bow','disco','victory','despair']
 let variants=0
 for(let index=0;index<16;index++){
  for(let color=0;color<6;color++){
@@ -32,7 +32,7 @@ for(let index=0;index<16;index++){
    })
    poses.add(state.join(','))
   }
-  assert(poses.size>=22)
+  assert(poses.size>=29)
   variants++
  }
 }

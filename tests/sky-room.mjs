@@ -81,7 +81,7 @@ const assertView=(r,me)=>{
  assert(!('deck'in g||'order'in g))
  assert(!g.players.some(p=>'acted'in p))
  for(const p of g.players){
-   if(p.id===me.id)assert.equal(p.cards.length,2)
+   if(p.id===me.id||g.showdown&&g.phase==='end'&&!p.folded)assert.equal(p.cards.length,2)
    else assert.deepEqual(p.cards,[])
  }
  if(g.turn<0||g.players[g.turn]?.id!==me.id)assert.equal(g.legal,null)
@@ -163,13 +163,18 @@ const assertView=(r,me)=>{
  }
  assert.equal(a.game.phase,'end')
  assert.equal(a.game.board.length,5)
- assert.equal(a.game.players.flatMap(p=>p.cards).length,2)
- for (const person of [other,host,third])assertView(await f(person),person)
- const hidden=await f(other,'peek',{hand:a.game.hand})
- assert.deepEqual(hidden.game.players[0].cards,[])
- const witness=await f(host)
- assert.equal(witness.game.players[1].peekAt,clock)
- assert.deepEqual(witness.game.players[1].cards,[])
+ assert.equal(a.game.showdown,true)
+ const cards=a.game.players.flatMap(p=>p.cards)
+ assert.equal(cards.length,4)
+ for (const person of [other,host,third]){
+   const seen=await f(person)
+   assertView(seen,person)
+   assert.deepEqual(seen.game.players.flatMap(p=>p.cards),cards)
+ }
+ const exposed=await f(other,'peek',{hand:a.game.hand})
+ assert.equal(exposed.game.players[1].peekAt,0)
+ assert.deepEqual(exposed.game.players.flatMap(p=>p.cards),cards)
+ await denied(f(unknown,'poll'),403)
  assert.equal(a.members.reduce((s,p)=>s+p.stack,0),15000)
  for(const p of a.game.players)assert.equal(p.stack,a.members.find(x=>x.id===p.id).stack)
  const second=await f(other,'deal',{serial:a.serial})
@@ -391,8 +396,9 @@ console.log('PASS Multiple out-of-turn exits with orphaned contributions and zer
    const again=await f(b,'peek',{hand:g.game.hand})
    assert.equal(again.game.players[1].peekAt,clock)
    assert.equal(again.game.deadline,g.game.deadline)
-   const emoted=await f(b,'chat',{reaction:13})
-   assert.equal(emoted.chat.at(-1).reaction,13)
+   const emoted=await f(b,'chat',{reaction:21})
+   assert.equal(emoted.chat.at(-1).reaction,21)
+   await denied(f(b,'chat',{reaction:22}),400)
    const styled=await f({...a,item:24})
    assert.equal(styled.members[0].item,24)
    assert.equal(styled.game.players[0].item,24)
@@ -409,7 +415,7 @@ console.log('PASS Multiple out-of-turn exits with orphaned contributions and zer
    assert.equal(rows.has(r.code),false)
  }
 }
-console.log('PASS All 24 blind/time configurations, duplicate join without duplicate buy-in, room preview, item, silent peek without card leaks, 14 reactions, dealer and timeout rotation, balanced exit.')
+console.log('PASS All 24 blind/time configurations, duplicate join without duplicate buy-in, room preview, item, silent peek without card leaks, 22 reactions, dealer and timeout rotation, balanced exit.')
 {
  const a=acc('Лев'), b=acc('Аня'), c=acc('Эрик')
  const list=await Promise.allSettled([op(a,'create',{bb:500}),op(a,'create',{bb:500})])

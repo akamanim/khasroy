@@ -121,10 +121,10 @@ export function announce(prev,g,id,spatial=false,online=false){
  }
  if(!spatial&&g.board.length>prev.board.length)fx('deal',.22,.33)
  if(g.phase==='end'&&prev.phase!=='end'){
-  const winner=g.players.find(p=>p.id===id&&p.win)||g.players.filter(p=>p.win).sort((a,b)=>b.win-a.win)[0]
-  const showdown=g.players.filter(p=>!p.folded).length>1
+  const winner=g.players.filter(p=>p.win&&!p.folded).sort((a,b)=>b.win-a.win)[0]
+  const showdown=!!g.showdown
   if(showdown)fx('show',1.03,.56)
-  if(winner)say(winner,'win',showdown&&lia?2.19:1.04)
+  if(winner)say(winner,'win',showdown?(g.board.length>prev.board.length?2.87:2.19):1.04)
   fx('chips',1.26,.47)
  }else if(g.phase!==prev.phase)fx(g.phase,.98,.54)
  else if(g.legal&&!prev.legal)fx('your',1,.52)

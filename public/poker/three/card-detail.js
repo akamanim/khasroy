@@ -62,10 +62,10 @@ function finish(){
 
 // Keep the private-card geometry anonymous, even when the camera is below
 // the curved edge. Only the same blue back is painted on either side.
-export function detail(parent,back,board){
+export function detail(parent,back){
  const flat=back.geometry,print=back.material
  let prev=0,rim
- return function update(rise,lit){
+ return function update(rise,lit,faceUp){
   const step=Math.round(steps*rise)
   if(step!==prev){
    if(step){
@@ -83,9 +83,11 @@ export function detail(parent,back,board){
    rim=new T.Mesh(shape(step,true),finish())
    rim.name='Local combination'
    rim.renderOrder=3
-   rim.position.y=board?-.0032:.0032
    parent.add(rim)
   }
+  // The same rim runs along the reverse during a private peek and along
+  // the printed face after the public showdown flip.
+  rim.position.y=faceUp?-.0032:.0032
   rim.geometry=shape(step,true)
   rim.visible=true
  }

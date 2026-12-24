@@ -45,7 +45,9 @@ function control(action,amount=0){
  pop.hidden=true
  return run(()=>act(action,amount))
 }
+let restartTimer
 function drawButtons(){
+ clearTimeout(restartTimer)
  const {game:g,room:r,me}=S
  const out=$('moves')
  const host=r?.host===me.id
@@ -66,6 +68,18 @@ function drawButtons(){
       (mine.canRaise?btn('raise',(g.currentBet?'Повысить':'Ставка')+icon('up'),'gold'):mine.canAllIn&&mine.max>g.currentBet?btn('allin','Олл-ин','gold'):''):
   '<div class="status"><i></i>'+(!g.players.some(x=>x.id===me.id)?'Вы в следующей раздаче · ':'')+'Ходит '+esc(p?.name||'…')+timer+'</div>'
  out.innerHTML=markup
+ // Give the other seats one polling cycle plus the reveal and the first
+ // winner shot before offering the next hand. Reopening an old result is instant.
+ if(r&&g.showdown&&r.members.filter(m=>!m.bot).length>1&&$('deal')&&seats>=2){
+  const next=$('deal'),target=g.endedAt+5500
+  const count=()=>{
+   const remain=Math.ceil((target-now())/1000)
+   next.disabled=remain>0
+   next.textContent='Новая раздача'+(remain>0?' · '+remain:'')
+   if(remain>0)restartTimer=setTimeout(count,200)
+  }
+  count()
+ }
  on('deal',()=>r&&seats<2?rooms():control('deal'))
  on('rebuy',rebuy)
  on('fold',()=>control('fold'))
@@ -241,13 +255,23 @@ function accountAccess(create,after){
 }
 let gKey
 function explain(){
- if(page!=='combo'&&!S.peek)peek()
+ if(page!=='combo'&&!S.peek&&!S.shown?.length)peek()
  const h=S.analysis
  if(!h)return
+ renderHand(h)
+}
+$('showdown').onclick=e=>{
+ const target=e.target.closest('[data-hand]')
+ const row=target&&S.shown?.[Number(target.dataset.hand)]
+ if(row)renderHand(row.hand,row)
+}
+function renderHand(h,row){
  gKey=S.key
  const showBest=h.best.map(c=>'<span class="'+(h.core.includes(c)?'keyCard':'extraCard')+'">'+face(c)+'</span>').join('')
  const description=h.boardOnly?'Лучшая пятёрка целиком на столе.':h.best.length<5?'После флопа будут известны пять карт.':h.core.length<5?'Золотая рамка отмечает комбинацию. Остальные карты решают спор при равенстве.':'Все пять карт входят в комбинацию.'
- open('combo','Моя комбинация','<div class="madeHand"><h3>'+esc(h.detail)+'</h3><div class="bestFive">'+showBest+'</div></div><p class="hint">'+description+'</p>'+h.draws.map(d=>'<p class="draw">'+icon('cards')+esc(d)+'</p>').join('')+btn('rankings','Все комбинации')+btn('done','К столу','gold'))
+ const who=row&&row.id!==S.me.id?row.name:'Моя комбинация'
+ const recap=row?'<div class="personalHand"><b>На руках</b>'+row.cards.map(face).join('')+(row.win?'<strong>+'+num(row.win)+'</strong>':'')+'</div>':''
+ open(row?'shown':'combo',who,recap+'<div class="madeHand"><h3>'+esc(h.detail)+'</h3><div class="bestFive">'+showBest+'</div></div><p class="hint">'+description+'</p>'+h.draws.map(d=>'<p class="draw">'+icon('cards')+esc(d)+'</p>').join('')+btn('rankings','Все комбинации')+btn('done','К столу','gold'))
  on('done',dismiss);on('rankings',rules)
 }
 function rebuy(){
@@ -395,7 +419,7 @@ function menu(){
  on('history',()=>open('history','Последние раздачи',S.history.length?S.history.map(h=>'<p class="log"><b>№ '+h.hand+'</b> '+esc(h.result)+'</p>').join(''):'<p class="hint">Итог появится, когда завершится первая раздача.</p>'))
 }
 function rules(){
- open('rules','Техасский холдем','<div class="guide"><p>Соберите лучшую комбинацию из пяти карт или заставьте соперников сбросить карты. У вас две личные карты, на столе появятся пять общих.</p><p><b>Пас</b> — сбросить карты. <b>Чек</b> — передать ход без ставки. <b>Колл</b> — уравнять ставку. <b>Повысить</b> — выбрать новую общую сумму за круг.</p><p>Нажми на глаз, чтобы увидеть свои карты на несколько секунд. Соперникам виден только жест, карты остаются закрытыми даже после раздачи. Золотая рамка отмечает карты твоей комбинации. При старшей карте выделяется одна карта. Эту подсказку видишь только ты. Нажми на название комбинации для разбора. Малый и большой блайнды вносятся до раздачи. После первого круга открываются три карты флопа, затем по одной на тёрне и ривере. Карты раздаёт Лия. Фишка D отмечает позицию игрока, от которой отсчитываются блайнды. Нажми на Лию, чтобы увидеть тасовку крупным планом.</p><p><b>От сильной к слабой</b></p><ol><li>Роял-флеш</li><li>Стрит-флеш</li><li>Каре</li><li>Фулл-хаус</li><li>Флеш</li><li>Стрит</li><li>Тройка</li><li>Две пары</li><li>Пара</li><li>Старшая карта</li></ol><p>Первая тренировка начинается с флопа. В меню можно начать с раздачи карт. В тренировке отсчёт первого хода начинается, когда ты посмотришь карты. Онлайн время выбирает ведущий. По истечении времени автоматически выполняется чек или пас. Для входа за новый стол нужно 100 больших блайндов. Остаток вернётся на личный счёт при выходе.</p></div>')
+ open('rules','Техасский холдем','<div class="guide"><p>Соберите лучшую комбинацию из пяти карт или заставьте соперников сбросить карты. У вас две личные карты, на столе появятся пять общих.</p><p><b>Пас</b> — сбросить карты. <b>Чек</b> — передать ход без ставки. <b>Колл</b> — уравнять ставку. <b>Повысить</b> — выбрать новую общую сумму за круг.</p><p>Нажми на глаз, чтобы увидеть свои карты на несколько секунд. До вскрытия соперники видят только жест. Золотая рамка показывает твою комбинацию. При старшей карте выделяется одна карта.</p><p><b>Вскрытие.</b> Если в конце осталось хотя бы двое, их руки открываются всем за столом. Золотом выделяется комбинация победителя. Нажми на карты любого участника внизу, чтобы увидеть его лучшую пятёрку. Карты ушедших в пас и руки победителей без вскрытия остаются закрытыми.</p><p>Малый и большой блайнды вносятся до раздачи. После первого круга открываются три карты флопа, затем по одной на тёрне и ривере. Карты раздаёт Лия. Фишка D отмечает позицию игрока, от которой отсчитываются блайнды. Камера автоматически показывает Лию и победителей. Крупные планы можно отключить в меню камеры.</p><p><b>От сильной к слабой</b></p><ol><li>Роял-флеш</li><li>Стрит-флеш</li><li>Каре</li><li>Фулл-хаус</li><li>Флеш</li><li>Стрит</li><li>Тройка</li><li>Две пары</li><li>Пара</li><li>Старшая карта</li></ol><p>Первая тренировка начинается с флопа. В меню можно начать с раздачи карт. В тренировке отсчёт первого хода начинается, когда ты посмотришь карты. Онлайн время выбирает ведущий. По истечении времени автоматически выполняется чек или пас. Для входа за новый стол нужно 100 больших блайндов. Остаток вернётся на личный счёт при выходе.</p></div>')
 }
 on('options',menu);on('network',rooms);on('mode',()=>S.room?rooms():rules())
 S.update=joinForm
@@ -407,7 +431,8 @@ S.change=()=>{
  if(key!==serial&&pop.className==='raisePanel')pop.hidden=true
  serial=key;drawButtons()
  if(page==='room'&&S.room)members()
- if(page==='combo'&&sheet.open){if(S.analysis&&gKey===S.key)explain();else dismiss()}
+ if(page==='combo'&&sheet.open){if(S.analysis&&gKey===S.key&&!S.shown?.length)explain();else dismiss()}
+ if(page==='shown'&&sheet.open&&(gKey!==S.key||!S.shown?.length))dismiss()
  if((page==='room'||page==='leave')&&!S.room)dismiss()
  if(chat.open)messages()
 }
@@ -418,7 +443,7 @@ import('./three/stage.js').then(async({stage})=>{
  const ui=await stage({where,toast})
  const stop=()=>{
   S.stage=null;useStage(null)
-  document.body.classList.remove('spatial','detail','orbit','portraitRoom','dealing','liaShot','liaDetail')
+  document.body.classList.remove('spatial','detail','orbit','portraitRoom','dealing','liaShot','liaDetail','winnerShot')
   $('world').hidden=$('cinema').hidden=true
   for(const b of document.querySelectorAll('#badges .badge,#clouds .bubble'))b.removeAttribute('style')
   reveal()

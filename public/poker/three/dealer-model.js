@@ -5,7 +5,7 @@ import {batch} from './batch.js'
 
 const {sin,cos,PI,abs,max,min}=Math
 const skin=0xe9ae8c,gold=0xffbf53,stone=0x0dd6ad,ivory=0xffefdb,shade=0xbd9e93
-const velvet=0x13293f,satin=0x17545e,ink=0x101329,rise=.109
+const velvet=0x0d202e,satin=0x096660,ink=0x0c1629,rise=.109
 const clamp=(t,a=0,b=1)=>min(b,max(a,t))
 const mix=(a,b,f)=>a+(b-a)*f
 
@@ -15,7 +15,7 @@ function uniform(g,tools){
   [-.253,.229,.114,.022],[-.176,.257,.142,.018],[-.062,.229,.151,.012],
   [.05,.193,.157,.015],[.111,.199,.163,.016],[.174,.229,.188,.024],
   [.239,.252,.208,.029],[.292,.26,.204,.022],[.348,.274,.178,.013],
-  [.393,.284,.153,.008],[.423,.269,.137,.005],[.449,.208,.118,.003],[.47,.126,.1,.006]
+  [.393,.292,.153,.008],[.423,.278,.137,.005],[.449,.208,.118,.003],[.47,.126,.1,.006]
  ]
  mesh(g,cloth(section,32,[.54,.58,.76,.87,.97,1.16,1.2,1.1,.97,.91,.87,.83,.76]),velvet)
  const {surface,trim,panel}=tailoring(g,section,tools)
@@ -37,20 +37,36 @@ function uniform(g,tools){
   trim(ink,lapel.map(([y,x,a])=>[a*s,y]),.005,false,.018)
   trim(0x468381,lapel.slice(3,-1).map(([y,x,a])=>[(a-.009)*s,y]),.002,false,.024)
   trim(satin,[[s*.132,-.164],[s*.118,-.062],[s*.117,.05],[s*.12,.111],
-   [s*.143,.174],[s*.171,.239],[s*.192,.292],[s*.225,.348],[s*.256,.393]],.0027,false,.006)
+   [s*.143,.174],[s*.17,.239],[s*.184,.292],[s*.195,.348],[s*.206,.393]],.0027,false,.006)
+  // A herringbone inlay, cut on the bias, framing the velvet waistcoat.
+  for(let k=0;k<7;k++){
+   const y=.151+.032*k
+   const x=.05+.324*(y-.148)
+   trim(0xe5bc75,[[s*(x-.005),y+.004],[s*(x+.019),y-.009],[s*(x+.044),y+.011]],.0036,true,.034)
+  }
+  trim(0x24605c,[[s*.118,.105],[s*.169,.18],[s*.186,.238],[s*.201,.29],[s*.215,.349],
+   [s*.22,.397],[s*.196,.428]],.005,false,.013)
+  for(const x of [.033,.051]){
+   trim(0xd2ac9e,[[s*x,.224],[s*x,.271],[s*x,.295],[s*x,.351]],.004,false,.023)
+   trim(ivory,[[s*(x+.005),.224],[s*(x+.005),.271],[s*(x+.005),.295],[s*(x+.005),.351]],.0034,false,.026)
+  }
   // Turned-back collar points and folded silk bow.
   panel(ivory,[[.334,.09,.094],[.37,.061,.109,.029],[.393,.049,.12,.036],
    [.423,.023,.127,.038],[.446,.021,.128,.037],[.462,.028,.116,.03],[.48,.074,.1,.023]],.027,s,9,.59)
   trim(shade,[[s*.091,.337],[s*.061,.37],[s*.049,.393,.194],[s*.026,.424,.184]],.003,false,.032)
   const wing=mesh(g,cloth([[.012,.018,.012],[.034,.031,.023],[.064,.047,.026],
    [.096,.056,.027],[.109,.052,.024],[.114,.038,.018],[.117,.021,.011]],16,
-   [.61,.88,1.04,1.19,.98,.82,.58]),0x083441)
+   [.61,.88,1.04,1.19,.98,.82,.58]),0x073039)
   wing.position.set(0,.399,.214)
   wing.rotation.z=-s*(PI/2-.083)
   for(const f of [-1,1])line(g,satin,[[s*.024,.401,.235],[s*.048,.404+f*.009,.239],
    [s*.084,.407+f*.024,.239],[s*.109,.407+f*.032,.228]],.0045)
   line(g,gold,[[s*.054,.442,.218],[s*.086,.459,.217],[s*.101,.459,.215]],.0028,true)
  }
+ // Draped watch chain from the lower button to the welt pocket.
+ trim(gold,[[.005,.081],[.065,.034],[.136,.039],[.181,.095],[.19,.143]],.0046,true,.046)
+ trim(gold,[[.005,.081],[.053,.062],[.113,.062],[.159,.096],[.19,.143]],.0032,true,.046)
+ trim(0x155b5c,[[.118,.131],[.165,.142],[.21,.158]],.014,false,.017)
  orb(g,ink,0,.4,.231,.036,.034,.025,false,14,8)
  orb(g,gold,0,.4,.245,.025,.025,.015,true,14,8)
  orb(g,stone,0,.4,.255,.018,.018,.012,false,14,8)
@@ -172,7 +188,7 @@ function dealerArm(root,s,tools){
  hand.name=s<0?'Right hand':'Left hand'
  // Tapered shirt sleeves with the fabric gathered at the elbow.
  mesh(upper,cloth([[-.117,.018,.019],[-.109,.058,.056],[-.088,.094,.091],
-  [-.051,.121,.118],[.008,.133,.126],[.048,.125,.119],[.098,.106,.1],
+  [-.051,.116,.115],[.008,.119,.116],[.048,.115,.113],[.098,.106,.1],
   [.155,.093,.09],[.227,.085,.082],[.291,.081,.079],[.322,.088,.085],
   [.349,.08,.08],[.38,.084,.081],[.413,.074,.072],[.442,.05,.049],[.455,.017,.017]],
   18,[.74,.89,.99,1,.92,.86,.78,.77,.78,.7,.75,.62,.7,.67,.64,.61]),ivory)
@@ -180,6 +196,12 @@ function dealerArm(root,s,tools){
   [.051,.092,.094],[.072,.086,.082],[.088,.089,.088],[.113,.083,.082],
   [.178,.075,.071],[.238,.068,.065],[.258,.071,.069],[.279,.063,.064],
   [.293,.056,.054]],16,[.66,.71,.77,.82,.91,.72,.88,.93,.9,.83,.77,.7,.67]),ivory)
+ // Two-tone velvet sleeve garters, with an emerald at the outer edge.
+ mesh(upper,cloth([[.116,.104,.1],[.132,.106,.101],[.16,.1,.095],[.193,.093,.09],[.209,.09,.089]],
+  18,[.74,1,1.24,.97,.84]),satin)
+ for(const [y,r] of [[.117,.106],[.158,.103],[.195,.096]])rod(upper,gold,[0,y,0],[0,y+.007,0],r,r-.001,true,16)
+ orb(upper,gold,-s*.099,.157,.006,.012,.033,.022,true,9,7)
+ orb(upper,stone,-s*.109,.157,.006,.006,.023,.013,false,7,6)
  rod(lower,shade,[0,.277,0],[0,.293,0],.071,.07,false,14)
  rod(lower,ivory,[0,.283,0],[0,.35,0],.072,.059,false,16)
  rod(lower,velvet,[0,.28,0],[0,.303,0],.074,.069,false,16)
@@ -194,7 +216,7 @@ function dealerArm(root,s,tools){
  orb(hand,skin,-s*.029,-.011,.037,.031,.025,.038)
  const flex=fingers(hand,s)
  batch(upper);batch(lower);batch(hand)
- const solve=sleeves(upper,lower,hand,s,.919,.255,.396)
+ const solve=sleeves(upper,lower,hand,s,.919,.266,.396)
  let previous
  return (body,goal,tap=0)=>{
   // During idle only shoulders and sleeves move. Avoid rebuilding vertices.
@@ -233,8 +255,8 @@ export function dealerModel(){
  uniform(body,tools)
  const head=face(16,skin)
  body.add(head.root)
- head.root.position.set(0,.568,.054)
- head.root.scale.setScalar(1.16)
+ head.root.position.set(0,.57,.05)
+ head.root.scale.setScalar(.98)
  const rightHand=dealerArm(root,-1,tools),leftHand=dealerArm(root,1,tools)
  const rest={pose:'rest',x:-.18,y:.012,z:.65,grip:.13}
  const holding={pose:'packet',x:.12,y:.154,z:.702,yaw:-.18,grip:.82}
@@ -254,10 +276,10 @@ export function dealerModel(){
   body.rotation.set(pitch,yaw,tilt,'YXZ')
   body.position.set(-.17*sin(tilt),rise+.162*(cos(pitch)*cos(tilt)-1)+.004*breathing,.018+.162*sin(pitch))
   body.updateMatrix()
-  const nod=.121+.15*focus+.023*sin(time*1.51)
+  const nod=.095+.146*focus+.023*sin(time*1.51)
   head.root.rotation.set(nod-pitch,turn*.441+scanning*(1-focus)-yaw,.024*sin(time*.77)-.024*turn,'YXZ')
   const close=clamp(1-abs((time%4.73)-1.52)/.138)
-  head.animate({talk,blink:min(1,close*1.42),smile:.386-.21*focus+.074*sin(time*.95),
+  head.animate({talk,blink:min(1,close*1.42),smile:.354-.144*focus+.067*sin(time*.95),
    lookX:.36*look+.221*turn+.24*sin(time*.91)*(1-focus),lookY:-.21-.51*focus+.083*breathing})
   const pause=(time+1.02)%8.3
   const tap=!working&&pause<1?sin(PI*pause)**2*sin(PI*2*pause)**2:0

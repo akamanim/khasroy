@@ -219,12 +219,12 @@ export async function roomOp(op:string,b:Record<string,unknown>,me:Account){
       if(seat)seat.stack=state.buyin
       change=true
     }else if(op==='peek'){
-      if(g&&b.hand===g.hand&&seat&&now-(seat.peekAt??0)>=300){
+      if(g&&g.phase!=='end'&&b.hand===g.hand&&seat&&!seat.folded&&now-(seat.peekAt??0)>=300){
         seat.peekAt=self!.peekAt=now
         change=true
       }
     }else if(op==='chat'){
-      const reaction=typeof b.reaction==='number'&&Number.isInteger(b.reaction)&&b.reaction>=0&&b.reaction<14?b.reaction:-1
+      const reaction=typeof b.reaction==='number'&&Number.isInteger(b.reaction)&&b.reaction>=0&&b.reaction<22?b.reaction:-1
       const text=reaction<0?Array.from(String(b.text||'').replace(/[\p{C}]/gu,'').replace(/\s+/g,' ').trim()).slice(0,140).join(''):''
       if(!text&&reaction<0)throw new Fail('Введите сообщение.')
       if(state.chat.some(m=>m.sender===me.id&&now-m.at<900))throw new Fail('Подождите секунду.',429)
