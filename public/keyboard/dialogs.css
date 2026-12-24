@@ -1,0 +1,54 @@
+body:has(dialog[open]){overflow:hidden}
+dialog{width:min(460px,94vw);max-width:96vw;max-height:min(84dvh,740px);overflow:auto;overscroll-behavior:contain;padding:26px;color:var(--ink);background:linear-gradient(155deg,#252753,#151830);border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 94px #0006;scrollbar-width:thin;scrollbar-color:#595e91 transparent}
+dialog[open]{animation:appear .14s ease-out}
+dialog::backdrop{background:#05071bbb;backdrop-filter:blur(10px)}
+.heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 23px}
+h2{font-size:1.45rem;line-height:1.35;letter-spacing:-.03em}
+.close{margin:-6px -7px -6px 0;color:#dce0f9}
+.tabs{padding:5px;background:#05072666;border-radius:14px;display:flex;gap:4px;margin-bottom:18px}
+.tabs button{flex:1 1 auto;border-radius:10px;padding:10px 6px;font-size:.92rem;min-height:40px;gap:7px;line-height:1.3;color:var(--dim)}
+.tabs .ico{width:17px;height:17px}
+.tabs button[aria-pressed=true]{color:#fff;background:#42467d;box-shadow:0 2px 7px #0002}
+.tabs button:hover{color:var(--mint)}
+#lessons{display:grid;gap:10px}
+.chapter{background:#aeb6ff0e;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.chapter>button{display:flex;gap:14px;text-align:left;justify-content:start;width:100%;padding:10px;line-height:1.3;font-size:1rem}
+.chapter img{display:block;width:28%;aspect-ratio:1.5;object-fit:cover;border-radius:9px;flex:none}
+.chapter .ico{margin-left:auto;color:var(--dim);width:19px;height:19px}
+.chapter>button[aria-expanded=true] .ico{transform:rotate(90deg)}
+.chapter small{display:block;color:var(--dim);font-size:.842rem;margin-top:6px;font-weight:400}
+.chapter>button:hover,.line:hover,#choose:hover{background:#c1c9ff0a}
+.line{display:flex;padding:12px 15px;justify-content:start;width:100%;text-align:left;border-top:1px solid #c8caff14;gap:11px;overflow-wrap:anywhere}
+.line b{color:var(--quiet);font-size:.89rem;min-width:1.4em;font-variant-numeric:tabular-nums}
+.line[aria-current=true],.line[aria-current=true] b,.line .ico{color:var(--mint)}
+.file{position:relative;cursor:pointer;display:flex;gap:12px;align-items:center;background:var(--glass);border:1px dashed #979bbe88;border-radius:14px;padding:18px 15px;margin:14px auto}
+.file .ico{color:var(--mint)}
+.file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file input{position:absolute;inset:0;opacity:0;max-width:100%;width:100%;height:100%;cursor:pointer}
+dialog .primary{width:100%;margin-top:10px}
+.note,.info,.warn,#result{line-height:1.55}
+.note,.info,#result{color:var(--dim)}
+.warn{font-size:.94rem}
+.speedLabel{font-weight:700;margin-bottom:12px}
+#speeds button{font-size:.96rem;flex:1}
+.switchline{border-bottom:1px solid var(--line);padding:17px 0;display:flex;gap:12px;justify-content:space-between;align-items:center;cursor:pointer}
+.switchline input{margin:0;cursor:pointer;flex:none;appearance:none;width:43px;height:25px;border-radius:22px;background:#4c517c;padding:4px}
+.switchline input:checked{background:var(--mint)}
+.switchline input:before{content:"";display:block;width:17px;height:17px;background:white;border-radius:50%;transition:transform .12s}
+.switchline input:checked:before{transform:translateX(18px);background:#162037}
+.info{padding-top:22px;font-size:.94rem}
+.info strong{color:var(--ink);font-size:1rem}
+.info p{margin-top:9px}
+kbd{min-width:26px;display:inline-block;text-align:center;font:700 .8rem/1.4 Manrope,sans-serif;background:var(--glass);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-right:3px}
+#loaded{border-bottom:1px solid var(--line);margin-bottom:16px;padding-bottom:15px}
+#loaded .line{border:1px solid var(--line);border-radius:13px;margin-bottom:8px;font-size:.94rem}
+#loaded h3{margin-bottom:13px;overflow-wrap:anywhere;font-size:1rem}
+#loaded button{max-width:100%}
+#localList{max-height:40dvh;overflow:auto;scrollbar-width:thin;padding-right:5px}
+#finish{text-align:center}
+#finish .heading{justify-content:flex-end;margin-bottom:0}
+.award{display:grid;place-items:center;margin:0 auto 22px;border-radius:50%;background:#65f4cd15;width:84px;height:84px;color:var(--mint)}
+.award .ico{width:48px;height:48px;stroke-width:1.5}
+#result{margin:14px 0 18px}
+#choose{border-radius:20px;margin-top:15px;min-height:44px;padding:0 18px}
+@media(max-width:500px){dialog{padding:20px 17px}.tabs button{font-size:.88rem}.chapter>button{gap:10px}}

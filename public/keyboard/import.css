@@ -1,0 +1,84 @@
+#newVideo{font-size:.98rem;color:var(--mint);font-weight:700;gap:6px;padding:9px 14px;border-radius:13px;background:#55e9cb12;border:1px solid #55e9cb3b}
+#newVideo .ico{width:19px;height:19px;stroke-width:2.3}
+#newVideo:hover{background:#56ffcf22}
+#addFilm{width:min(485px,94vw)}
+#addFilm .heading{margin-bottom:21px}
+#addFilm h3{font-size:1rem;margin:21px 0 9px}
+#addFilm label:not(.file),#timeForm label{font-weight:700;font-size:.94rem}
+#addFilm .file{padding:14px;margin:9px 0}
+#files .tabs{margin-bottom:16px}
+#files .tabs button{padding:8px 6px}
+#files .fine,#rangeHelp{color:#bdc0dd;font-size:.91rem;margin:9px 0 0;line-height:1.5}
+#files .warn,#timeForm .warn{margin-top:14px;font-weight:700;line-height:1.45}
+#files .center{text-align:center;font-size:.84rem;color:#a9abcd}
+#files .length{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:15px}
+#files select{border:1px solid var(--line);border-radius:12px;padding:10px 32px 10px 14px;background:#303360 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath stroke='%23e2e8ff' stroke-width='2' fill='none' d='M5 7l5 5 5-5'/%3E%3C/svg%3E") right 10px center/18px no-repeat;color:var(--ink);appearance:none;font:inherit}
+.standard,#heard{display:block;appearance:none;border:1px solid #c3ceff38;border-radius:13px;font:inherit;background:#0d1031a8;color:var(--ink);width:100%;max-width:100%;padding:13px 14px;margin:9px 0 0;resize:vertical;outline:none;line-height:1.5}
+.standard::placeholder,#heard::placeholder{color:#a3a7cb}
+.standard:focus,#heard:focus{border-color:var(--mint);outline:none;box-shadow:0 0 0 3px #59f5cb1a}
+#addFilm .primary,#timeForm .primary{margin-top:19px}
+#openFile:disabled{opacity:.65;cursor:wait}
+#movieBar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 9px}
+#movieBar button{font-size:.96rem;color:#d8dcff;letter-spacing:.003em;min-height:35px}
+#movieBar #titleMovie{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#movieBar #jump{font-variant-numeric:tabular-nums;color:var(--mint);border-radius:12px;background:#53ffce0c;padding:5px 11px}
+#notebook{max-width:650px;margin:auto}
+#heard{font-size:1.18rem;line-height:1.48;resize:none;text-align:center;margin:0 auto;min-height:54px;max-height:145px;overflow-y:auto;field-sizing:content}
+#app.personal .exercise{padding-top:20px}
+#app.personal .actions{margin-top:21px}
+#app.personal #feedback{margin-top:14px}
+#app.personal .progress{margin-bottom:14px}
+#app.personal .lesson{width:min(92%,1024px,max(577px,(100svh - 465px) * 2.2))}
+#app.personal .lesson:has(#viewer.youtube){width:min(92%,960px,max(510px,(100svh - 440px) * 1.778))}
+#app.personal #entry{font-size:clamp(1.54rem,2.2vw,2.12rem)}
+#localList .line b{font-size:.86rem;min-width:3em}
+#localList .line span{font-size:.94rem;line-height:1.37}
+#loaded .tabs{margin:12px 0 0}
+#loaded .tabs button:disabled{opacity:.4;cursor:default}
+#loaded .tabs button:enabled{color:var(--mint)}
+#openFile,.chapter button,.line{overflow-wrap:anywhere}
+#freeNext{border-color:#64f3cc80;color:var(--mint)}
+@media(max-width:760px){
+  #app.personal .lesson,#app.personal .lesson:has(#viewer.youtube){width:95%}
+  #app.personal #entry{font-size:clamp(1.2rem,5.1vw,1.58rem)}
+  #app.personal main{padding-top:22px;padding-bottom:40px}
+  #movieBar{padding:0 4px}
+  #movieBar button{font-size:.876rem}
+  #newVideo{font-size:.91rem;padding:8px 9px;gap:3px}
+  nav{gap:7px}
+  #feedback{padding:0 10px}
+  #files .tabs button{font-size:.88rem}
+  #app.personal.writing main{padding:8px 0}
+  #app.personal.writing #movieBar{display:none}
+  #heard{font-size:1.04rem}
+}
+@media(max-width:410px){
+  .divider{display:none}
+  #library{gap:4px;padding:0 4px;font-size:.91rem}
+  #newVideo{padding:7px 8px}
+  #files .tabs{gap:2px}
+  #files .tabs button{padding:7px 4px;font-size:.855rem}
+  #files .fine{font-size:.88rem}
+}
+@media(max-width:345px){
+  #library .ico{display:none}
+  #settings{width:36px}
+  .brand{gap:5px;font-size:1.43rem}
+  .logo{width:28px}
+  nav{gap:5px}
+}
+@media(max-height:620px) and (orientation:landscape){
+  #app.personal .lesson,#app.personal .lesson:has(#viewer.youtube){width:min(96%,900px)}
+  #movieBar{grid-column:1/-1;margin:0}
+  #app.personal main{padding:6px 0}
+  #app.personal #entry{font-size:1.25rem}
+  #app.personal .exercise{padding-top:0}
+}
+#movieBar #jump{white-space:nowrap}
+#jump:disabled,#freeNext:disabled{opacity:.55}
+#viewer.youtube:not(:fullscreen){min-height:200px}
+#app.personal #movie.personal{object-fit:contain}
+#loaded h3{overflow-wrap:anywhere}
+#heard:focus{outline:none}
+#heard::placeholder{font-size:1rem}
+@media(max-width:450px){#app.personal #feedback{font-size:.81rem}}
