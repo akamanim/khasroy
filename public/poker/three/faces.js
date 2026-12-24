@@ -1,4 +1,5 @@
 import * as T from './three.js'
+import {portrait} from './expressions.js'
 import {pigment} from './pigments.js'
 import {brushLocks} from './brushlocks.js'
 
@@ -92,7 +93,7 @@ function sculpt(){
 // Sliding the UVs keeps both eyes tucked under the moving eyelids.
 function eyesMap(pigment){
  const w=192,h=144,data=new Uint8Array(w*h*4),iris=color(pigment)
- const white=color(0xffe6d0),dark=color(0x211526),pupil=color(0x120e1a)
+ const white=color(0xf4e3d8),dark=color(0x211526),pupil=color(0x120e1a)
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const x=i+.5-w/2,y=j+.5-h/2,d=Math.hypot(x,y),a=Math.atan2(y,x)
   const p=white.clone()
@@ -102,7 +103,7 @@ function eyesMap(pigment){
    p.lerp(dark,.84*clamp((d-34)/5))
    p.lerp(pupil,clamp((23-d)/2))
    if(y>9)p.lerp(color(0x281f32),.6*(y-9)/31)
-   if((x+12)**2+(y-10)**2<53||(x-10)**2+(y+13)**2<12)p.setHex(0xffffff)
+   if((x+12)**2+(y-7)**2<43||(x-10)**2+(y+11)**2<14)p.setHex(0xffffff)
    if((x+23)**2+(y+1)**2<8)p.setHex(0xfff3d8)
   }
   const k=(i+j*w)*4
@@ -134,10 +135,7 @@ export function face(index,skinHex,coverEyes=false){
  const eyeY=[261,253,258,257,256,260,258,261,255,253,257,260,256,258,254,256,255][i]
  const hasBeard=[2,3,5,7,11,13].includes(i)
  const stubble=i===0||i===9
- const painted=pigment(woman,stubble)
- const neutral=color(woman?0xdc9267:0xc1764d)
- const tintSkin=skin.clone()
- for(const ch of ['r','g','b'])tintSkin[ch]=pow(skin[ch]/neutral[ch],.84)*(ch==='b'?.88:ch==='g'?.91:1)
+ const painted=pigment(i)
  // Spline sections soften the temples, cheek pads and chin. Nose, eyelids
  // and smile all sample this one surface, including in near-profile views.
  const rows=[
@@ -185,7 +183,7 @@ export function face(index,skinHex,coverEyes=false){
  // Concentrate rings on the facial features. Coarser scalp and nape rows
  // keep the animated six-seat table practical on the software renderer.
  const meridians=84,rings=49
- cranium.grid(meridians,rings,(u,v,k,j)=>{
+ if(!painted)cranium.grid(meridians,rings,(u,v,k,j)=>{
   const t=j<9?j*.5:j<27?4.5+(j-9)/6:j<39?7.5+(j-27)*.25:10.5+(j-39)*.75
   const row=min(rows.length-1,Math.floor(t)+1)
   const y=section(row,t-row+1,0),r=profile(y),[w,f,b]=r
@@ -204,26 +202,21 @@ export function face(index,skinHex,coverEyes=false){
    if(stubble)c.lerp(eyebrow,clamp(.40-(y-58-ax*.27)*.005,0,.49))
    if(hasBeard)c.lerp(eyebrow,.21*bell(ax-117,y-89,44,37))
   }
-  if(!painted)return [x,y,z,c]
-  const cheek=clamp((abs(x)-70)/58)*clamp((y-94)/55)*clamp((220-y)/47)
-  const edge=clamp((abs(x)-120)/63)
-  const fx=front?x*(woman?.935:.976):Math.sign(x)*198
-  const fy=woman?493-1.085*y:503-1.18*y
-  const q=front?(1-.09*cheek-.205*edge-.1*clamp((y-330)/42)):.63
-  const ink=tint(tintSkin,q*(.985+.045*Math.sin(.14*y+.065*x)))
-  if(y>80&&y<350&&front)ink.r*=1+.11*edge
-  return [x,y,z,ink,.5+fx*1.5/640,1-clamp(fy/512,.005,.995)]
+  return [x,y,z,c]
  })
  for(const s of [-1,1]){
   const nostril=tone(skin,color(0x4c1c1c),.51)
-  fixed.grid(12,2,(u,v)=>{
+  if(!painted)fixed.grid(12,2,(u,v)=>{
    if(s<0)u=1-u
    const x=(15*nose+u*17)*s,y=alarY-9+4*u+sin(PI*u)*(v*4-1)
    return [x,y,depth(x,y)+1.5,tint(nostril,.8+.15*v)]
   })
-  fixed.oval(tint(skin,.965),s*194*wide,213,-6,37,64,29,-s*.26,16,10)
-  fixed.oval(tint(blush,.82),s*208*wide,211,12,19,30,13,-s*.24,12,7)
-  fixed.oval(tint(skin,.94),s*195*wide,193,23,15,24,8,-s*.15,10,6)
+  const helix=(c,points)=>fixed.sweep(c,points.map(([x,y,z,r])=>[s*x*wide,y,z,r]),.84,7,16)
+  fixed.oval(tint(skin,.82),s*194*wide,213,-6,34,61,26,-s*.26,16,10)
+  fixed.oval(tint(blush,.48),s*207*wide,211,11,17,32,12,-s*.2,12,7)
+  helix(tint(skin,.84),[[192,234,19,2],[197,252,19,6],[210,259,12,7],[223,240,8,6],[225,219,2,4],[212,180,4,1]])
+  helix(tint(blush,.73),[[194,218,22,1],[213,236,22,4],[209,224,24,5],[205,207,23,4],[202,189,18,1]])
+  fixed.oval(tint(skin,.78),s*195*wide,185,17,12,18,9,-s*.15,10,6)
   if(dealer||woman||i===6&&s>0){
    const z=[1,4,12,15].includes(i)?114:16,x=s*202*wide
    jewels.oval(gold,x,164,z,11,11,10,0,10,6)
@@ -239,13 +232,13 @@ export function face(index,skinHex,coverEyes=false){
     jewels.sweep(gold,hoop,1,6,18)
    }
   }
-  if(i===4||i===9||i===11||i===12)for(const [k,[px,y]] of [[80,158],[94,168],[118,159],[131,178],[108,183],[57,166]].entries()){
+  if(!painted&&(i===4||i===9||i===11||i===12))for(const [k,[px,y]] of [[80,158],[94,168],[118,159],[131,178],[108,183],[57,166]].entries()){
    const x=s*px
    fixed.oval(tone(skin,lip,.6),x,y,depth(x,y)+1.2,2.1+k%3*.57,2+k%2,1.7,0,7,4)
   }
  }
  // Tapered graphic accents sit on the cheek, not on the moving lid.
- for(const s of [-1,1]){
+ if(!painted)for(const s of [-1,1]){
   const streak=(ink,x0,y0,dx,dy,w)=>{
    fixed.grid(6,1,(u,v)=>{
     if(s<0)u=1-u
@@ -265,7 +258,7 @@ export function face(index,skinHex,coverEyes=false){
    }
   }
  }
- if(i===8||i===14)fixed.oval(eyebrow,-114,166,depth(-114,166)+2,4,3.7,3,0,8,5)
+ if(!painted&&(i===8||i===14))fixed.oval(eyebrow,-114,166,depth(-114,166)+2,4,3.7,3,0,8,5)
  // Each scalp is a fitted cap. Larger volumes sit on the continuous surface
  // so the part, silhouette and colour stay readable from across the table.
  const loose=i===1||i===4||i===12||i===15, knot=i===8||i===13||dealer
@@ -500,7 +493,7 @@ export function face(index,skinHex,coverEyes=false){
  brushLocks({i,woman,fixed,lock,accent,hair,chestnut,tint,color,jewels,gold})
  // Each beard has its own neckline, fullness, upper contour and pigment.
  // A few tapered sideburns connect the cheek line to the temple.
- if(hasBeard){
+ if(!painted&&hasBeard){
   const fox=i===2,full=i===11,broad=i===3,pepper=i===7,goatee=i===5
   const beard=fox?color(0xb1a49c):pepper?color(0x765f58):full?hair:eyebrow
   const extent=fox?11:pepper?19:full?24:broad?15:goatee?7:13
@@ -523,7 +516,7 @@ export function face(index,skinHex,coverEyes=false){
    }
   }
  }
- if(i===2||i===7){
+ if(!painted&&(i===2||i===7)){
   const mark=tint(skin,.83)
   fixed.grid(14,1,(u,v)=>{
    const x=(u-.5)*132
@@ -567,6 +560,11 @@ export function face(index,skinHex,coverEyes=false){
  const skinSurface=diffuse(.68)
  skinSurface.map=hairAtlas()
  fixed.finish(model,skinSurface,true)
+ if(painted){
+  jewels.finish(model,diffuse(.27,.49))
+  const animate=portrait({i,model,woman,painted,profile,depth,eyeX,eyeY,tipY,eyesMap})
+  return {root,animate}
+ }
  const baseCoat=diffuse(.9)
  baseCoat.map=painted
  const surface=cranium.finish(model,baseCoat,!!painted)

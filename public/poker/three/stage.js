@@ -1,6 +1,6 @@
 import * as T from './three.js'
 import {world,disposeFigure} from './world.js'
-import {lighting,point,clamp} from './loft.js'
+import {point,clamp} from './loft.js'
 import {actor} from './actors.js'
 import {preparePigments} from './pigments.js'
 import {fx,speech,stopShuffle} from '../audio.js'
@@ -25,6 +25,60 @@ async function renderer(canvas,small=false){
 const write=(el,k,v)=>{if(el&&el.style[k]!==v)el.style[k]=v}
 const px=n=>Math.round(n)+'px'
 const clock=(el,visible)=>{if(el.hidden===visible)el.hidden=!visible}
+// The wardrobe has its own portrait camera and lights. The table, including
+// automatic close-ups, keeps the loft's lighting and camera throughout.
+export function fittingPortrait(index,color,skin=0,previous){
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(26,4/3,.02,8)
+ const figure=actor(index,color,skin),{head,root}=figure
+ const side=[1,4,8,10,12,14,15].includes(index)?-1:1
+ const gazeStrength=side<0?1.55:1.32
+ scene.add(root,new T.HemisphereLight(0xffeee2,0x84609a,.49))
+ function lamp(hue,power,x,y,z){
+  const light=new T.DirectionalLight(hue,power)
+  light.position.set(side*x,y,z);scene.add(light)
+ }
+ lamp(0xffdbb5,4.34,5.18,2.76,2.88)
+ lamp(0xaccbff,.79,-3,.56,2.46)
+ lamp(0x7dbaff,6.8,-2.3,1.28,-3.68)
+ lamp(0xffae56,7.6,2.3,1.12,-5.6)
+ // Keep the chosen angle when trying a different colour or outfit.
+ const same=previous?.index===index
+ const center=point(),home=same?previous.yaw:side*.605
+ const highHair=[0,8,10].includes(index)
+ let running=0,wide=0,angle=home,tilt=same?previous.tilt:0
+ function frame(t,dt,still=false,voice=0){
+  const age=Math.max(0,t-this.since)
+  if(!still)running+=dt
+  if(age>3.5)this.action='idle'
+  const playing=this.action!=='idle'&&!still
+  const open=playing&&age<2.53
+  wide+=(Number(open)-wide)*(still?1:1-Math.exp(-dt*(open?10.2:3.8)))
+  angle+=(this.yaw-angle)*(still?1:1-Math.exp(-dt*29))
+  tilt+=(this.tilt-tilt)*(still?1:1-Math.exp(-dt*24))
+  const yaw=angle+(still?0:.042*Math.sin(running*.63))
+  root.rotation.y=yaw
+  figure.update({time:still?1:running+1,dt,voice:still?0:voice,look:-gazeStrength*Math.sin(yaw),focus:!playing,
+   portrait:1-wide,action:playing?this.action:'idle',elapsed:age})
+  // The solver sets a new absolute neck pose each frame. Relax the extra
+  // portrait tilt as the actor starts a gesture and widen to show both hands.
+  head.rotation.x+=.058*(1-wide)
+  head.rotation.z-=side*.096*(1-wide)
+  head.localToWorld(center.set(0,highHair?.265:.235,.073))
+  center.x*=.78*(1-wide)
+  center.y+=((skin?.028:0)+.065*tilt)*(1-wide)+(.505-center.y)*wide
+  center.z+=(.195-center.z)*wide
+  const distance=1.85+.31*wide,pitch=.023+tilt+.067*wide
+  // Leave room for the back of an updo when inspecting from below.
+  const back=.092*Math.max(0,-Math.cos(yaw))
+  const crop=((skin?.967:highHair?.85:.787)+back)*(1-wide)+Math.max(1.61,1.63/cam.aspect)*wide
+  cam.position.copy(center)
+  cam.position.y+=distance*Math.sin(pitch)
+  cam.position.z+=distance*Math.cos(pitch)
+  cam.fov=360/Math.PI*Math.atan(crop/(2*distance))
+  cam.lookAt(center);cam.updateProjectionMatrix()
+ }
+ return {scene,cam,figure,frame,index,since:0,yaw:home,tilt,action:'idle'}
+}
 export async function stage({where,toast}){
  const canvas=$('world'),panel=$('cameraPanel'),room=$('arena')
  const [paint]=await Promise.all([renderer(canvas),preparePigments()])
@@ -355,34 +409,50 @@ export async function stage({where,toast}){
  }
  function pickFrame(t,dt){
   if(!preview||!picking)return
-  const a=picking, age=t-a.since
-  const angle=a.yaw+(motion.matches?0:.15*Math.sin(age*.72))
-  a.figure.root.rotation.y=angle
-  a.figure.update({time:motion.matches?1:t,dt,voice:motion.matches?0:speech('@preview'),look:-angle,focus:false,action:motion.matches?'idle':a.action,elapsed:age})
-  preview.render(a.scene,a.cam)
+  // Fill the entire preview, even when the phone rotates mid-gesture.
+  const {clientWidth:width,clientHeight:height}=picking.target
+  if(!width||!height)return
+  if(picking.cam.aspect!==width/height||!picking.sized){
+   const pixels=preview.kind==='gpu'?480000:202800
+   const scale=Math.min(3,Math.sqrt(pixels/(width*height)))
+   preview.setSize(Math.round(width*scale),Math.round(height*scale),false)
+   picking.cam.aspect=width/height
+   picking.sized=true
+  }
+  picking.frame(t,dt,motion.matches,speech('@preview'))
+  preview.render(picking.scene,picking.cam)
  }
  function showAvatar(index,color,skin=0){
   const target=$('model')
   if(!target||locked)return false
   if(!thumbnail){
-   thumbnail=document.createElement('canvas');thumbnail.width=480;thumbnail.height=360
+   thumbnail=document.createElement('canvas')
+   thumbnail.style.width='100%';thumbnail.style.objectFit='fill'
    renderer(thumbnail,true).then(p=>{preview=p}).catch(()=>{thumbnail.remove();thumbnail=null})
   }
   if(picking)disposeFigure(picking.figure.root)
-  const scene=new T.Scene(),cam=new T.PerspectiveCamera(32,4/3,.01,10)
-  cam.position.set(0,.90,2.15);cam.lookAt(0,.66,0);lighting(scene)
-  const figure=actor(index,color,skin)
-  scene.add(figure.root)
+  const backdrop=document.createElement('div')
+  backdrop.style.cssText='position:absolute;inset:-6%;pointer-events:none;background:linear-gradient(0deg,#081322ef,#0c14234a 49%,#10132765),url(/poker/city.webp) center 28%/cover;filter:blur(3.5px)'
   const anim=document.createElement('button')
   anim.type='button';anim.textContent='Показать эмоцию'
   const desc=document.createElement('span');desc.textContent=traits[index]
-  target.replaceChildren(thumbnail,desc,anim)
-  picking={target,scene,cam,figure,since:seconds(),yaw:-.15,action:'idle'}
+  target.replaceChildren(backdrop,thumbnail,desc,anim)
+  picking=fittingPortrait(index,color,skin,picking)
+  picking.target=target
+  picking.since=seconds()
   let start=null,which=0
   anim.onclick=()=>{picking.since=seconds();picking.action=['win','peek',...actions,'lose'][which++%(actions.length+3)]}
-  thumbnail.onpointerdown=e=>{start={x:e.clientX,yaw:picking.yaw};thumbnail.setPointerCapture(e.pointerId)}
-  thumbnail.onpointermove=e=>{if(start)picking.yaw=start.yaw+(e.clientX-start.x)*.017}
-  thumbnail.onpointerup=thumbnail.onpointercancel=()=>{start=null}
+  thumbnail.onpointerdown=e=>{
+   if(!e.isPrimary)return
+   start={x:e.clientX,y:e.clientY,yaw:picking.yaw,tilt:picking.tilt}
+   thumbnail.setPointerCapture(e.pointerId)
+  }
+  thumbnail.onpointermove=e=>{
+   if(!start||!e.isPrimary)return
+   picking.yaw=start.yaw+(e.clientX-start.x)*.017
+   picking.tilt=clamp(start.tilt+(e.clientY-start.y)*.003,-.19,.29)
+  }
+  thumbnail.onpointerup=thumbnail.onpointercancel=thumbnail.onlostpointercapture=e=>{if(e.isPrimary)start=null}
   return true
  }
  const ui={sync,showAvatar,select,start,reaction,peek:id=>w.motion(id,'peek',seconds()),

@@ -9,7 +9,7 @@ function fitBand(head,hat,crown){
  model.updateMatrix();hat.updateMatrix()
  const toHat=hat.matrix.clone().invert().multiply(model.matrix)
  const toHead=toHat.clone().invert(),v=new T.Vector3()
- for(const mesh of [model.children[0],model.children[2]]){
+ for(const mesh of model.children){
   const geometry=mesh?.geometry
   if(!geometry||mesh.name==='Facial planes'||geometry.attributes.position.usage===T.DynamicDrawUsage)continue
   const p=geometry.attributes.position
@@ -109,13 +109,13 @@ export function dress({head},skin,index){
   for(let i=-6;i<=6;i++)curve(i%2?blue:ice,2.6,[edge(i*.17,236,3),edge(i*.17+.05,252,3)])
  }else if(skin===3){
   // Curved brocade with holes, swept eyelids and metal piping.
-  const wrap=(x,y)=>[x,y,244-.00245*x*x]
+  const wrap=(x,y)=>[x,y,235-.00375*x*x]
   for(const s of [-1,1]){
    const inner=[],outer=[],v=[],idx=[]
    for(let j=0;j<=36;j++){
     const u=j*tau/36,a=Math.cos(u),b=Math.sin(u)
     const tip=Math.max(0,a*b*2)**4
-    const p=wrap(s*(81+59*a),255+38*b+10*a)
+    const p=wrap(s*(84+66*a),257+39*b+9*a)
     const q=wrap(s*(90+100*a+38*tip),262+85*b+26*a+56*tip)
     inner.push(p);outer.push(q);v.push(...p,...q)
     const k=j*2
@@ -131,8 +131,8 @@ export function dress({head},skin,index){
    }
    curve(gold,5,[[s*164,242,181],[s*205,264,66],[s*198,248,-52]])
   }
-  stone(gold,0,287,239,27,89,20)
-  stone(gem,0,310,257,17,34,12)
+  stone(gold,0,287,232,22,84,17)
+  stone(gem,0,310,249,15,32,12)
   feather(-184,345,103,211,-1,wine)
   feather(-186,345,105,138,-1,gem)
  }else if(skin===4){
