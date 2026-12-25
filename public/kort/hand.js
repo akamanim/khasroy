@@ -160,10 +160,20 @@ export function cardFace(code){
  return canvas
 }
 
+// Render the suit medallion without borrowing either corner index of the ace.
+function handAce(c,s,x,y,width){
+ c.save()
+ c.translate(x+width/2,y+width/2)
+ c.scale(width/166,width/166)
+ c.translate(-125,-175)
+ pips(c,'A',s)
+ c.restore()
+}
+
 // A larger index across the top edge stays legible even with four rows stacked.
 // Switch to a vertical corner index for very long, tightly fanned suits.
 function drawHandCard(canvas,code,narrow,wide){
- canvas.height=wide ? 155 : 330
+ canvas.height=wide ? 140 : 300
  const [r,s]=code,c=canvas.getContext('2d')
  const face=cardFace(code)
  const paper=c.createLinearGradient(10,8,110,canvas.height)
@@ -176,31 +186,31 @@ function drawHandCard(canvas,code,narrow,wide){
  c.textAlign='center'
  // A landscape phone has space beside the index for the artwork.
  if(wide){
-  c.font='bold 87px Georgia, "Times New Roman", serif'
-  c.fillText(glyph(r),52,82,76)
-  mark(c,s,123,54,62)
-  if(r==='A')c.drawImage(face,42,92,166,166,163,41,73,73)
-  else if('KQJ'.includes(r))c.drawImage(face,62,53,126,244,167,15,64,124)
-  else c.drawImage(face,67,42,116,266,171,16,53,122)
+  c.font='bold 89px Georgia, "Times New Roman", serif'
+  c.fillText(glyph(r),52,76,76)
+  mark(c,s,123,48,63)
+  if(r==='A')handAce(c,s,163,33,73)
+  else if('KQJ'.includes(r))c.drawImage(face,62,53,126,244,167,12,60,116)
+  else c.drawImage(face,67,42,116,266,171,13,50,114)
   return
  }
- c.font='bold 114px Georgia, "Times New Roman", serif'
+ c.font='bold 118px Georgia, "Times New Roman", serif'
  if(narrow){
-  c.fillText(glyph(r),63,99,92)
-  mark(c,s,63,149,78)
-  if(r==='A')c.drawImage(face,42,92,166,166,116,105,122,122)
+  c.fillText(glyph(r),59,96,94)
+  mark(c,s,59,143,79)
+  if(r==='A')handAce(c,s,116,105,122)
   else if('JQK'.includes(r))c.drawImage(face,62,53,126,244,120,55,113,220)
   else c.drawImage(face,67,42,116,266,128,49,100,230)
  }else{
-  c.fillText(glyph(r),68,105,102)
-  mark(c,s,166,66,85)
+  c.fillText(glyph(r),64,100,98)
+  mark(c,s,158,59,85)
   if('JQK'.includes(r)){
-   c.drawImage(face,62,53,126,122,41,140,168,162)
-   box(c,45,299,160,3,1,brass)
+   c.drawImage(face,62,53,126,122,46,124,158,152)
+   box(c,48,274,154,3,1,brass)
   }else if(r==='A'){
-   c.drawImage(face,42,92,166,166,42,139,166,166)
+   handAce(c,s,47,119,156)
   }else{
-   c.drawImage(face,67,42,116,266,79,133,92,179)
+   c.drawImage(face,67,42,116,266,84,119,82,160)
   }
  }
 }
@@ -212,29 +222,30 @@ const eyeIcon='<svg class="kh-eye" viewBox="0 0 24 24" aria-hidden="true"><path 
 
 function geometry(W,H,groups){
  const n=groups.length,m=groups[0].length
- const room=W-32, h=H-12
+ const room=W-22, h=H-8
  const wide=H<172 && W>2*H && n>=3 && room/m>=40
  const narrow=!wide && m>5 && room/m<45 && h>125
- const ratio=wide ? .62 : 1.32
- const spread=narrow ? .51 : wide ? .94 : .865
- const rise=narrow ? .81 : wide ? .39 : .57
- const width=Math.max(1,Math.floor(Math.min(96,h/(ratio+rise*(n-1)),room/(1+spread*(m-1)))))
+ const ratio=wide ? .56 : 1.2
+ const spread=narrow ? .46 : wide ? .87 : .82
+ const rise=narrow ? .77 : wide ? .35 : .52
+ const width=Math.max(1,Math.floor(Math.min(113,h/(ratio+rise*(n-1)),room/(1+spread*(m-1)))))
  const height=Math.round(width*ratio)
  const dy=n>1?Math.min(height+3,Math.floor((h-height)/(n-1))):0
  const dx=m>1?Math.min(width*1.14,(room-width)/(m-1)):0
- const top=Math.round((H-height-(n-1)*dy)/2)+3
+ const top=Math.round((H-height-(n-1)*dy)/2)+2
  return {width,height,dx,dy,top,narrow,wide}
 }
 
-export function makeHand(container,{select}){
+export function makeHand(container,{select,play}){
  const deck=new Map()
- let groups=[],number,origin
+ let groups=[],number,origin,drag
  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)')
  container.classList.add('kh-hand')
  container.setAttribute('role','group')
  container.setAttribute('aria-label','Карты на руке')
 
  function clear(){
+  cancelDrag()
   groups=[]
   deck.clear()
   container.replaceChildren()
@@ -250,7 +261,7 @@ export function makeHand(container,{select}){
   container.style.setProperty('--kh-w',width+'px')
   container.style.setProperty('--kh-h',height+'px')
   container.classList.toggle('kh-wide',wide)
-  container.style.setProperty('--kh-lift',Math.min(11,Math.round(width*(wide ? .085 : .15)))+'px')
+  container.style.setProperty('--kh-lift',Math.min(11,Math.round(width*(wide ? .065 : .11)))+'px')
   container.style.setProperty('--kh-badge',Math.max(12,Math.min(19,Math.round(width*.31)))+'px')
   groups.forEach((row,i)=>row.forEach((code,j)=>{
    const slot=deck.get(code),el=slot.el
@@ -294,6 +305,75 @@ export function makeHand(container,{select}){
   }
  }
 
+ // Preserve native click and keyboard activation. Once a pointer crosses the
+ // dead zone its synthetic click must never also select or play the same card.
+ function grab(e){
+  const slot=deck.get(e.currentTarget.dataset.code)
+  if(!slot||slot.el.disabled||e.button!==0||!e.isPrimary||drag||slot.flight)return
+  slot.noClick=false
+  if(!play)return
+  const {el}=slot
+  el.setPointerCapture(e.pointerId)
+  drag={slot,id:e.pointerId,x:e.clientX,y:e.clientY,threshold:Math.max(36,Math.min(62,el.offsetHeight*.46))}
+ }
+
+ function track(e){
+  if(!drag||e.pointerId!==drag.id)return
+  const {slot,x,y,threshold}=drag,{el}=slot
+  const dx=e.clientX-x,dy=e.clientY-y
+  if(!slot.noClick&&Math.hypot(dx,dy)<8)return
+  slot.noClick=true
+  drag.ready=-dy>=threshold && -dy>Math.abs(dx)*.48
+  el.classList.add('kh-drag')
+  el.classList.toggle('kh-ready',drag.ready)
+  const angle=Math.max(-11,Math.min(11,dx*.095))
+  el.style.transform='translate3d(calc(var(--kh-x) + '+dx+'px),calc(var(--kh-y) + '+dy+'px),0) rotate('+angle+'deg) scale(1.07)'
+ }
+
+ function cancelDrag(e){
+  if(!drag||(e&&e.pointerId!==drag.id))return
+  const {slot:{el},id}=drag
+  drag=null
+  if(el.hasPointerCapture(id))el.releasePointerCapture(id)
+  el.style.removeProperty('transform')
+  el.classList.remove('kh-drag','kh-ready')
+ }
+
+ function drop(e){
+  if(!drag||e.pointerId!==drag.id)return
+  track(e)
+  const {slot,ready}=drag,{el}=slot
+  const from=ready&&getComputedStyle(el).transform
+  cancelDrag()
+  if(!ready||el.disabled)return
+  // Begin the throw immediately, even if the server's turn update is delayed.
+  fly(slot,from)
+  if(play(el.dataset.code)===false)slot.flight?.cancel()
+ }
+
+ function fly(slot,from){
+  const {el}=slot
+  if(reduce.matches||!el.animate)return
+  const box=container.getBoundingClientRect()
+  const x=(window.innerWidth-el.offsetWidth)/2-box.left
+  const y=window.innerHeight*.43-box.top-el.offsetHeight/2
+  el.classList.add('kh-flying')
+  const turn='translate('+x+'px,'+y+'px) rotate(7deg)'
+  const flight=slot.flight=el.animate([
+   {transform:from,opacity:1},
+   {transform:turn+' scale(.74)',opacity:.94,offset:.78},
+   {transform:turn+' scale(.61)',opacity:0}
+  ],{duration:325,easing:'cubic-bezier(.18,.64,.34,1)',fill:'forwards'})
+  flight.oncancel=()=>{
+   el.classList.remove('kh-flying')
+   slot.flight=null
+  }
+  flight.onfinish=()=>{
+   if(!slot.inHand)el.remove()
+   else setTimeout(()=>flight.cancel(),550)
+  }
+ }
+
  function insert(code,delay,open){
   const el=document.createElement('button')
   el.type='button'
@@ -301,7 +381,15 @@ export function makeHand(container,{select}){
   el.className='kh-card'
   el.innerHTML='<span class="kh-arrival"><span class="kh-raise"><canvas aria-hidden="true" width="250" height="330"></canvas>'+crownIcon+eyeIcon+'</span></span>'
   const canvas=el.querySelector('canvas')
-  el.addEventListener('click',()=>{if(!el.disabled)select(code)})
+  const slot={el,canvas,inHand:true}
+  el.addEventListener('pointerdown',grab)
+  el.addEventListener('pointermove',track)
+  el.addEventListener('pointerup',drop)
+  el.addEventListener('pointercancel',cancelDrag)
+  el.addEventListener('lostpointercapture',cancelDrag)
+  el.addEventListener('click',e=>{
+   if(!el.disabled&&!slot.flight&&(!slot.noClick||!e.detail))select(code)
+  })
   el.addEventListener('keydown',keyboard)
   if(!reduce.matches){
    el.classList.add('kh-arriving')
@@ -319,24 +407,20 @@ export function makeHand(container,{select}){
     el.querySelector('.kh-back')?.remove()
    },{once:true})
   }
-  deck.set(code,{el,canvas})
+  deck.set(code,slot)
   container.append(el)
  }
 
  function depart(code,animate){
-  const {el}=deck.get(code)
+  const slot=deck.get(code),{el}=slot
+  if(drag?.slot===slot)cancelDrag()
+  slot.inHand=false
   deck.delete(code)
   if(!animate||reduce.matches||!el.animate){el.remove();return}
   el.disabled=true
   el.setAttribute('aria-hidden','true')
-  el.style.zIndex='99'
-  const from=getComputedStyle(el).transform
-  const endX=(container.clientWidth-el.offsetWidth)/2
-  el.animate([
-   {transform:from,opacity:1},
-   {transform:'translate('+endX+'px,-'+el.offsetHeight*.55+'px) scale(.95) rotate(4deg)',opacity:.94,offset:.52},
-   {transform:'translate('+endX+'px,-'+el.offsetHeight*2+'px) scale(.6) rotate(9deg)',opacity:0}
-  ],{duration:325,easing:'cubic-bezier(.2,.75,.31,1)',fill:'forwards'}).onfinish=()=>el.remove()
+  if(!slot.flight)fly(slot,getComputedStyle(el).transform)
+  else if(slot.flight.playState==='finished')el.remove()
  }
 
  function show(cards,{legal=null,selected=null,trump=null,deal,open=null,origin:source=null}={}){
@@ -352,6 +436,7 @@ export function makeHand(container,{select}){
    }
    const {el}=deck.get(code),isTrump=code[1]===trump,isOpen=open===code
    el.disabled=!legal?.includes(code)
+   if(el.disabled&&drag?.slot.el===el)cancelDrag()
    el.classList.toggle('kh-dim',legal!==null&&el.disabled)
    el.classList.toggle('kh-trump',isTrump)
    el.classList.toggle('kh-open',isOpen)

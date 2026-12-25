@@ -1,0 +1,22 @@
+{
+  "name": "Khasroy Kort",
+  "short_name": "Корт",
+  "start_url": "/kort",
+  "scope": "/kort",
+  "display": "standalone",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "theme_color": "#0b1128",
+  "background_color": "#0b1128",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/kort/touch.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

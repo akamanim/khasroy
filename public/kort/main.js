@@ -1,11 +1,11 @@
 import {start,view,move,legal,bot,declarations} from './rules.js'
 import {cardFace,makeHand} from './hand.js'
 import {request} from './network.js'
-import {unlock,toggle,silent,sound,announce} from './audio.js'
+import {unlock,toggle,silent,sound,announce,preloadCast,reaction,inGame} from './audio.js'
 
 const $ = s=>document.querySelector(s)
 const home=$('#home'),game=$('#game'),modal=$('#dialog'),content=$('#content'),canvas=$('#room')
-const hand=makeHand($('#hand'),{select})
+const hand=makeHand($('#hand'),{select,play:swipe})
 const cast={0:'Арсен',2:'Ричард',3:'Джеймс',5:'Данте',6:'Кай',7:'Омар',9:'Леон',11:'Виктор',13:'Амир'}
 const ids=Object.keys(cast).map(Number)
 const seats=[0,1,2,3], symbols={H:'♥',D:'♦',S:'♠',C:'♣'}, suitName={H:'червы',D:'бубны',S:'пики',C:'трефы'}
@@ -13,7 +13,7 @@ const callName={tsar:'Царь',trop:'Троп',seven:'Большой троп'}
 const lines=['$!','Лови, $!','Объявляю — $!','Держите, $!','А вот и $!','Пошёл $!','Смотрите, $!']
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icon=name=>'<svg><use href="#'+name+'"/></svg>'
-const avatar=n=>'<i class="avatar" style="background-position:'+((n%4)*100/3)+'% '+(Math.floor(n/4)*100/3)+'%"></i>'
+const avatar=n=>'<i class="avatar" style="background-position:'+((ids.indexOf(n)%3)*50)+'% '+(Math.floor(ids.indexOf(n)/3)*50)+'%"></i>'
 const button=(op,label,css='sec')=>'<button data-op="'+op+'" class="'+css+'">'+label+'</button>'
 const mini=code=>{
   if(!code)return ''
@@ -37,7 +37,7 @@ try{
 }catch{}
 let draft,screen='',toastTime,mode='',scene,loading=false,players=[],me=0,selected=null,state=null,raw=null,room=null
 let version=0,offline=false,deadline=0,ready=false,epoch=0,turnTimer=0,pollTimer=0,gameTimers=[],sendBusy=false,polling=false
-let lineTimer=0,lastSpeech=null,replayCode=''
+let lineTimer=0,lastSpeech=null,replayCode='',showOpen=false
 function updateUser(){
   $('#player').innerHTML=avatar(profile.avatar)+'<span>'+esc(profile.name)+'</span>'+icon('edit')
 }
@@ -82,15 +82,19 @@ let returnOnline=false
 function edit(){
   returnOnline=screen==='online'
   draft=profile.avatar
-  dialog('profile','Твой персонаж','<label>Имя за столом<input maxlength="14" autocomplete="nickname" id="nickname" value="'+esc(profile.name)+'"></label><div id="cast">'+ids.map(n=>'<button title="'+cast[n]+'" aria-label="'+cast[n]+'" class="'+(draft===n?'on':'')+'" data-op="avatar" data-id="'+n+'">'+avatar(n)+'</button>').join('')+'</div>'+button('save','Сохранить','prime'))
+  const buttons=ids.map(n=>'<button title="'+cast[n]+'" aria-label="'+cast[n]+'" class="'+(draft===n?'on':'')+'" data-op="avatar" data-id="'+n+'">'+avatar(n)+'</button>').join('')
+  dialog('profile','Твой персонаж',
+    '<div class="studio"><div id="portrait">'+avatar(draft)+'</div><div id="cast">'+buttons+'</div></div>'+
+    '<label>Имя за столом<input maxlength="14" autocomplete="nickname" id="nickname" value="'+esc(profile.name)+'"></label>'+
+    button('listen',icon('sound')+' Послушать голос')+button('save','Сохранить','prime'))
 }
 function help(){
   dialog('help','Как играть в Корт',
     '<p>Играют двое против двоих. Напарник сидит напротив. Ход идёт по часовой стрелке. Старшинство карт от двойки до туза.</p>'+
     '<h3>Раздача и козырь</h3><p>В первой сдаче каждый получает 5, 4 и 3 карты рубашкой вверх, затем одну открытую. Старшая открытая карта определяет козырь и того, кто начинает. При равенстве первенство у карты, выданной раньше.</p>'+
     '<p>Дальше держатель козыря по первым пяти картам выбирает масть или свою тринадцатую. Если в руке нет валета, дамы и короля, он может попросить пересдачу до первого хода.</p>'+
-    '<h3>Ход</h3><p>Нажми карту дважды или подтверди ход кнопкой. Отвечай в масть. Нет такой масти — сбрасывай любую. Самый старший козырь или старшая карта первой масти забирает взятку. Взявший ходит следующим.</p>'+
-    '<p>Золотой контур отмечает козыри, глаз — карту, видимую всем. Буква «С» у имени обозначает сдающего, «К» — держателя козыря.</p>'+
+    '<h3>Ход</h3><p>Смахни карту вверх, нажми её дважды или подтверди ход кнопкой. Отвечай в масть. Нет такой масти — сбрасывай любую. Самый старший козырь или старшая карта первой масти забирает взятку. Взявший ходит следующим.</p>'+
+    '<p>Золотой контур отмечает козыри, глаз на пару секунд отмечает открытую тринадцатую. Затем она уходит в руку. Буква «С» у имени обозначает сдающего, «К» — держателя козыря.</p>'+
     '<h3>Объявления</h3><p>При заходе с козыря выбирай «Царь» на один заход или «Троп» на три, если есть три козыря и меньше пяти взяток. Держатель с семью козырями может объявить большой троп на первом ходу. После серии команда заходит с другой масти, если такая есть.</p>'+
     '<h3>Счёт</h3><p>Семь взяток дают одно очко. При 7 – 0 можно забрать корт за 5 очков или ат-корт за 7 против держателя. Можно рискнуть и пойти на бавян. Все 13 взяток дают победу в матче. Если соперники заберут хотя бы одну, они получат 5 очков.</p>'+
     '<p>Победа в матче от 7 очков с перевесом в два. При 7 – 6 игра продолжается. Раздаёт сидящий перед держателем козыря. После корта право козыря переходит напарнику.</p>'+button('close','Понятно','prime'))
@@ -181,8 +185,9 @@ function flat(){
     const [x,y]=point(i,39)
     anchor(i,x*flat.clientWidth/100,y*flat.clientHeight/100+18,true)
   }
-  for(let t of state.table){
-    const c=document.createElement('canvas'),[x,y]=point(t.seat,15)
+  for(const [i,t] of state.table.entries()){
+    const c=document.createElement('canvas'),x=50+(i-1.5)*3.8,y=43+i*.9
+    c.style.rotate=(i*6-8)+'deg'
     c.width=250;c.height=350
     c.getContext('2d').drawImage(cardFace(t.card),0,0,250,350)
     c.style.left=x+'%';c.style.top=y+'%';flat.append(c)
@@ -218,7 +223,7 @@ function labels(){
     const flags=(i===s.dealer?'С':'')+(ready&&s.holder===i?'К':'')
     el.className='tag '+teamClass(i)+(ready&&s.turn===i?' active':'')
     el.innerHTML=(!scene&&!loading?avatar(players[i].avatar):'')+
-      (flags?'<em>'+flags+'</em>':'')+'<span>'+you(i)+'</span>'+(ready?mini(s.up[i]):'')+
+      (flags?'<em>'+flags+'</em>':'')+'<span>'+you(i)+'</span>'+(ready&&showOpen?mini(s.up[i]):'')+
       (lastSpeech?.seat===i?'<strong>'+lastSpeech.text+'</strong>':'')
   }
 }
@@ -255,13 +260,13 @@ function status(){
     top=turn?'Твой ход':'Ходит '+nameOf(s.turn)
     const led=s.table[0]?.card[1]
     bottom=led ? (turn&&!s.hand.some(c=>c[1]===led)?'Нет масти · сбрось любую':'В масть · '+suitName[led]) :
-      s.run?'Серия · ход с козыря':turn&&s.blocked===me%2?'Начни с другой масти':turn?'Выбери карту':'Сдача '+s.deal
+      s.run?'Серия · ход с козыря':turn&&s.blocked===me%2?'Начни с другой масти':turn?'Смахни карту вверх':'Сдача '+s.deal
     if(turn&&selected)opts=button('play','Сыграть '+mini(selected),'prime')
     else if(turn&&s.canRedeal)opts=button('redeal','Пересдать')
     if(s.run)bottom+=' · '+callName[s.run.call]
     if(s.bavan!==null)message='Бавян · '+s.tricks[s.bavan]+' из 13'
     else if(s.run)message=callName[s.run.call]+(s.run.call==='tsar'?'':' · осталось '+s.run.left)
-    else if(!s.history.length&&!s.table.length)message=(s.deal===1?'Старшая '+mini(s.up[s.holder]):s.by13?'На тринадцатую':'Козырь')+' · '+you(s.holder)
+    else if(showOpen&&!s.history.length&&!s.table.length)message=(s.deal===1?'Старшая '+mini(s.up[s.holder]):s.by13?'На тринадцатую':'Козырь')+' · '+you(s.holder)
   }else if(s.phase==='trick'){
     top=turn?'Ты забрал взятку':'Взятку забрал '+nameOf(s.turn)
     bottom='Сдача '+s.deal
@@ -275,7 +280,8 @@ function status(){
   if(offline)message='Восстанавливаю связь…'
   $('#status').innerHTML=top+'<small>'+bottom+'</small>'
   $('#options').innerHTML=opts+(!opts&&ready?'<small id="count"></small>':'')
-  $('#message').innerHTML=ready&&s.table.length&&!offline?tableStrip(s):message
+  $('#message').innerHTML=ready&&s.table.length&&!offline?'':message
+  $('#streak').innerHTML=ready&&s.table.length?tableStrip(s):''
   timer()
 }
 function timer(){
@@ -291,7 +297,7 @@ function timer(){
 setInterval(timer,300)
 function cards(){
   hand.show(state.hand,{legal:ready&&state.turn===me&&state.phase==='play'?legal(state,me):null,
-    selected,trump:state.trump,deal:state.deal,open:state.up[me]})
+    selected,trump:state.trump,deal:state.deal,open:showOpen?state.up[me]:null})
 }
 function select(code){
   if(!ready||sendBusy||!state||!legal(state,me).includes(code))return
@@ -299,6 +305,16 @@ function select(code){
   selected=code
   sound('flick',.35)
   cards();status()
+}
+function swipe(code){
+  if(!ready||sendBusy||modal.open||!state||!legal(state,me).includes(code))return false
+  selected=code
+  if(declarations(state,me,code).length){
+    cards();status();confirmCard()
+    return false
+  }
+  confirmCard()
+  return true
 }
 function confirmCard(){
   if(!selected||!state||!legal(state,me).includes(selected))return
@@ -316,8 +332,9 @@ function deal(step,duration){
   const s=state
   scene?.event('deal',{dealer:s.dealer,step,duration,up:s.up})
   if(step!=='rest'){hand.clear();sound('shuffle')}
-  const shuffle=step==='rest'?125:step==='first'?1070:895
-  const flight=Math.min(470,duration*.25)
+  const factor=Math.min(1,duration/lengths[step])
+  const shuffle=(step==='rest'?125:step==='first'?1070:895)*factor
+  const flight=470*factor
   const seq=[]
   for(let n of step==='first'?[5]:[5,4,3,1]){
     for(let i=0;i<4;i++){
@@ -327,7 +344,7 @@ function deal(step,duration){
   }
   let size=step==='rest'&&s.holder===me?5:0
   if(size)hand.show(s.hand.slice(0,size),{deal:s.deal})
-  const dt=(duration-shuffle-flight-80)/Math.max(1,seq.length-1)
+  const dt=(duration-shuffle-flight-80*factor)/Math.max(1,seq.length-1)
   seq.forEach(({seat,n},i)=>{
     const at=shuffle+dt*i
     later(()=>sound('deal',.19),at)
@@ -352,8 +369,13 @@ function display(s,remaining=null){
   const delay=remaining===null?duration:Math.max(0,remaining)
   clearTimers()
   if(['end','call','choose','risk'].includes(screen)||s.phase==='over'||s.phase==='round')hide()
-  if(step){lastSpeech=null;clearTimeout(lineTimer)}
+  if(step){
+    lastSpeech=null;clearTimeout(lineTimer)
+    preloadCast(players)
+    if(animate&&step==='full')later(()=>reaction(players[s.dealer].avatar,'wave'),550)
+  }
   state=s;selected=null;ready=!delay
+  showOpen=!!(animate&&step!=='first')
   scene?.show(s,players,me)
   if(old && !step && s.history.length>old.history.length){
     scene?.event('take',{seat:s.history.at(-1).winner})
@@ -365,6 +387,9 @@ function display(s,remaining=null){
     if(play.call)speak(play)
   }
   if(s.result){
+    const winner=s.history.at(-1)?.winner??s.turn
+    const hero=winner%2===s.result.team?winner:s.turn
+    later(()=>reaction(players[hero].avatar,'win'),545)
     for(let i of seats)scene?.event('emotion',{seat:i,action:i%2===s.result.team?'win':'respect'})
   }
   scoreboard();labels();flat();status()
@@ -373,6 +398,14 @@ function display(s,remaining=null){
   else hand.clear()
   function finish(){
     ready=true;scoreboard();labels();cards();status();promptTurn()
+    if(animate&&s.trump&&s.phase==='play'){
+      announce('Козырь — '+suitName[s.trump]+'!',players[s.holder].avatar)
+    }else if(old?.phase==='bavan'&&s.bavan!==null){
+      announce('Бавян!',players[s.turn].avatar)
+    }
+    if(showOpen)later(()=>{
+      showOpen=false;labels();cards();status()
+    },2000)
     if(mode!=='practice'||s.phase==='over'||s.phase==='round')return
     if(s.phase==='trick'||s.turn!==me){
       turnTimer=setTimeout(()=>act(bot(view(raw,s.turn),s.turn),s.turn),s.phase==='trick'?1950:s.phase==='choose'?1550:1220)
@@ -381,8 +414,42 @@ function display(s,remaining=null){
   if(delay)later(finish,delay)
   else finish()
 }
+const doc=document.documentElement
+const native=()=>document.fullscreenElement||document.webkitFullscreenElement
+const installed=()=>navigator.standalone||matchMedia('(display-mode: standalone)').matches
+const fsEnabled=()=>!!(document.fullscreenEnabled||document.webkitFullscreenEnabled)
+function updateFull(){
+  const enabled=native()||game.classList.contains('minimal')
+  const el=$('.full')
+  el.setAttribute('aria-label',enabled?'Обычный режим':'На весь экран')
+  el.innerHTML=icon(enabled?'shrink':'expand')
+}
+async function fullscreen(automatic=false){
+  try{
+    if(automatic){
+      if(native()||installed()||!fsEnabled()||sessionStorage.kortNoFull==='yes')return
+    }
+    if(native()){
+      if(document.exitFullscreen)await document.exitFullscreen()
+      else await document.webkitExitFullscreen()
+      sessionStorage.kortNoFull='yes'
+    }else if(fsEnabled()){
+      if(doc.requestFullscreen)await doc.requestFullscreen({navigationUI:'hide'})
+      else await doc.webkitRequestFullscreen()
+      sessionStorage.removeItem('kortNoFull')
+    }else if(!automatic){
+      game.classList.toggle('minimal')
+      if(!installed()&&game.classList.contains('minimal'))toast('Чтобы убрать панели Safari, добавь игру на экран «Домой»')
+    }
+  }catch{
+    if(!automatic)game.classList.toggle('minimal')
+  }
+  updateFull()
+}
+document.addEventListener('fullscreenchange',updateFull)
+document.addEventListener('webkitfullscreenchange',updateFull)
 function showGame(){
-  game.hidden=false;home.hidden=true
+  game.hidden=false;home.hidden=true;updateFull();inGame(true)
   scene?.pause(false)
 }
 async function practice(){
@@ -413,11 +480,13 @@ function homeScreen(){
   mode='';state=null;raw=null;room=null;version=0;deadline=0
   ready=false;sendBusy=false;offline=false;polling=false;me=0;replayCode=''
   lastSpeech=null
-  window.speechSynthesis?.cancel()
+  inGame(false)
   hand.clear();hide();scene?.pause(true);scene?.reset()
   for(const t of tags)t.innerHTML=''
   $('#score').innerHTML=$('#trump').innerHTML=$('#options').innerHTML=$('#status').innerHTML=$('#message').innerHTML=''
   game.hidden=true;home.hidden=false
+  game.classList.remove('minimal')
+  if(native()){if(document.exitFullscreen)document.exitFullscreen().catch(()=>{});else document.webkitExitFullscreen()}
   history.replaceState(null,'',location.pathname)
 }
 function sync(data){
@@ -429,7 +498,7 @@ function sync(data){
   offline=false
   if(!changed){if(wasOffline && state)status();return}
   if(!data.game){
-    if(state) {clearTimers();state=null;scene?.pause(true);game.hidden=true;home.hidden=false}
+    if(state) {clearTimers();state=null;scene?.pause(true);inGame(false);game.hidden=true;home.hidden=false}
     lobby();return
   }
   if(screen==='lobby'||screen==='online')hide()
@@ -490,13 +559,17 @@ document.addEventListener('click',e=>{
   if(!el)return
   const op=el.dataset.op
   unlock()
-  if(op==='audio'){toggle();updateAudio();return}
+  if(op==='audio'){toggle();if(mode)preloadCast(players);updateAudio();return}
   if(sendBusy)return
+  if(op==='full')fullscreen()
+  if(op==='practice'||op==='start'||op==='join')fullscreen(true)
   if(op==='profile')edit()
+  if(op==='listen'){if(silent()){toggle();updateAudio()}reaction(draft,'wave',true)}
   if(op==='avatar'){
     const n=Number(el.dataset.id)
     if($('#nickname').value===cast[draft])$('#nickname').value=cast[n]
     draft=n
+    $('#portrait').innerHTML=avatar(n)
     for(const b of document.querySelectorAll('#cast button'))b.classList.toggle('on',el===b)
   }
   if(op==='save'){

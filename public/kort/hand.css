@@ -5,12 +5,11 @@
   user-select:none;
   -webkit-user-select:none;
   overflow:visible;
-  background:radial-gradient(ellipse at 50% 58%,rgba(6,22,27,.64),rgba(7,26,33,.34) 47%,transparent 75%);
 }
 .kh-hand .kh-card {
   -webkit-tap-highlight-color:transparent;
   -webkit-touch-callout:none;
-  touch-action:manipulation;
+  touch-action:none;
   appearance:none;
   position:absolute;
   top:0;
@@ -45,7 +44,7 @@
   pointer-events:none;
 }
 .kh-card .kh-raise {
-  box-shadow:0 1px 0 #9b8361,0 2px 2px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.42);
+  box-shadow:0 1px 0 #9b8361,0 2px 3px #160e0b52,0 4px 12px #100c113d;
   transform:translateY(0);
   transition:transform .19s cubic-bezier(.19,.82,.3,1.15),box-shadow .16s ease;
 }
@@ -105,6 +104,20 @@
   background:linear-gradient(115deg,#ffd27c1c 25%,#fff7cd2b 40%,transparent 65%);
 }
 .kh-card:focus-visible .kh-raise {outline:3px solid #68e6c7;outline-offset:1px}
+.kh-hand .kh-drag,.kh-hand .kh-flying {
+  z-index:99!important;
+  transition:none;
+  cursor:grabbing;
+}
+.kh-hand .kh-drag .kh-raise,.kh-hand .kh-flying .kh-raise {
+  transform:none;
+  box-shadow:0 10px 25px #190f1190,0 2px 5px #10080a47;
+}
+.kh-hand .kh-ready .kh-raise {
+  box-shadow:0 0 0 2px #ffe8af,0 0 20px #ffce6096,0 10px 25px #190f1175;
+}
+.kh-hand .kh-flying {pointer-events:none}
+.kh-hand .kh-flying .kh-eye,.kh-hand .kh-flying .kh-crown {display:none}
 
 .kh-card.kh-arriving .kh-arrival {
   transform-style:preserve-3d;

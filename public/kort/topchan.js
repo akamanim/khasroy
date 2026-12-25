@@ -175,27 +175,115 @@ function panel(g,x,y,z,w,d,mat){
  o.position.set(x,y,z);g.add(o)
  return o
 }
+// A distant mountain panorama has no parallax. Derive its longitude from
+// the world viewing direction and use a cylindrical projection so straight
+// ridges stay straight on wide displays, even as the table pitches down.
 function mountain(scene){
- const geo=new T.PlaneGeometry(1,1,144,24),{position:p,uv}=geo.attributes
- for(let i=0;i<p.count;i++){
-  const u=uv.getX(i),v=uv.getY(i),a=(u-.5)*PI*2-1.194
-  const r=10*Math.min(1,v/.14,(1-v)/.15)
-  p.setXYZ(i,sin(a)*r,(v-.5)*11-2.55+Math.max(0,v-.83)**2*181,-cos(a)*r)
-  uv.setX(i,u<.25?.5-2*u:u>.75?2.5-2*u:2*u-.5)
- }
- const mat=new T.MeshBasicMaterial({color:0x274055,side:T.DoubleSide})
- const shell=new T.Mesh(geo,mat)
+ const grid=new T.PlaneGeometry(1,1,144,42)
+ const tint=new T.BufferAttribute(new Float32Array(grid.attributes.position.count*3),3)
+ grid.setAttribute('color',tint)
+ const {position,uv}=grid.attributes
+ const material=new T.MeshBasicMaterial({color:0x214571,side:T.DoubleSide,depthWrite:false,vertexColors:true})
+ const shell=new T.Mesh(grid,material)
+ shell.renderOrder=-50
+ shell.frustumCulled=false
  scene.add(shell)
  const file=new Image()
  file.onload=()=>{
-  if(!shell.parent)return
-  const texture=new T.Texture(file)
-  texture.colorSpace=T.SRGBColorSpace
-  texture.needsUpdate=true
-  mat.map=texture;mat.color.set(0xffffff);mat.needsUpdate=true
+   if(!shell.parent)return
+   const tex=new T.Texture(file)
+   tex.colorSpace=T.SRGBColorSpace
+   tex.anisotropy=4;tex.needsUpdate=true
+   material.map=tex;material.color.set(0xffffff);material.needsUpdate=true
  }
  file.src=new URL('./horizon.webp',import.meta.url).href
- return shell
+ const q=new T.Vector3()
+ let last=''
+ function frame(cam){
+   const m=cam.projectionMatrix.elements
+   const yaw=Math.atan2(cam.position.x,cam.position.z)
+   const tilt=Math.asin(cam.matrixWorld.elements[9])
+   const key=[yaw,tilt,m[0],m[5],m[9]].join(',')
+   if(last===key)return
+   last=key
+   const span=Math.min(.91,.24+.26*cam.aspect)
+   const high=cam.aspect<.75?.41:.55
+   const y0=(cam.aspect<.8?.085:.036)-(tilt-.55)*.16
+   shell.position.copy(cam.position)
+   shell.quaternion.copy(cam.quaternion)
+   for(let i=0;i<position.count;i++){
+     const x=(i%145)/144,y=Math.floor(i/145)/42
+     q.set(x*2.01-1.005,1.005-2.01*y,.7).applyMatrix4(cam.projectionMatrixInverse)
+     q.multiplyScalar(-14/q.z)
+     position.setXYZ(i,q.x,q.y,q.z)
+     const u=.327-(yaw-.585)/Math.PI+Math.atan((x-.5)*span*1.35)/1.35
+     const tile=u-2*Math.floor(u/2)
+     const edge=.11*high+Math.max(0,y0)
+     const depth=y<edge?.11*y/edge:.11+(y-edge)/high
+     const band=Math.max(0,depth-.79)
+     const tx=band?.79+.205*(1-Math.exp(-band*5)):depth
+     const brightness=Math.max(.012,1/(1+10*band*band))
+     tint.setXYZ(i,brightness,brightness,brightness)
+     uv.setXY(i,tile>1?2-tile:tile,Math.max(.002,Math.min(.998,1-tx)))
+   }
+   position.needsUpdate=true;uv.needsUpdate=true;tint.needsUpdate=true
+ }
+ return {frame,removeFromParent:()=>shell.removeFromParent()}
+}
+// The pavilion rests on a grassy knoll. Keep one static mesh for the whole
+// patch and one dynamic buffer for the summer fireflies, including in CPU mode.
+function knoll(scene){
+ let seed=84781
+ const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const height=(x,z)=>-.652-.62*Math.max(0,Math.hypot(x,z)-2.9)**2+.04*sin(5*x)*cos(3*z)
+ const geo=new T.PlaneGeometry(11,11,58,58)
+ const pos=geo.attributes.position,colors=[]
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=-pos.getY(i)
+  pos.setXYZ(i,x,height(x,z),z)
+  const k=.76+.15*rnd()+.09*sin(4*x-5*z)
+  colors.push(.011*k,.036*k,.035*k)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ const turf=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+ scene.add(new T.Mesh(geo,turf))
+ const blades=[],tints=[]
+ for(let i=0;i<4900;i++){
+  const a=rnd()*2*PI,r=2.36+1.85*rnd()
+  const x=r*cos(a),z=r*sin(a),y=height(x,z)
+  if(Math.max(Math.abs(x),Math.abs(z))<2.34)continue
+  const warm=Math.max(0,sin(4*a-PI/2))**3
+  const br=(.6+.67*rnd())/(1+(r-2.84)**2)
+  for(let j=0;j<3;j++){
+   const d=rnd()*6.28,x1=cos(d)*.012,z1=sin(d)*.012
+   const len=.08+.19*rnd(),sway=.052*sin(6*x+7*z)
+   blades.push(x-x1,y-.035,z-z1,x+x1,y-.035,z+z1,x+.071*sin(d)+sway,y+len,z+.07*cos(d))
+   tints.push(.01,.024,.021,.012,.036,.033,br*(.018+warm*.104),br*(.066+warm*.04),br*(.062-warm*.02))
+  }
+ }
+ const grass=new T.BufferGeometry()
+ grass.setAttribute('position',new T.Float32BufferAttribute(blades,3))
+ grass.setAttribute('color',new T.Float32BufferAttribute(tints,3))
+ scene.add(new T.Mesh(grass,turf))
+ const fireflies=Array.from({length:24},(_,i)=>{
+   const a=i*2.4,r=2.67+1.58*rnd()
+   return [r*sin(a),-.02+.74*rnd(),r*cos(a),rnd()*7]
+ })
+ const dots=new T.BufferGeometry(),xyz=new T.BufferAttribute(new Float32Array(fireflies.length*18),3)
+ dots.setAttribute('position',xyz)
+ const cloud=new T.Mesh(dots,new T.MeshBasicMaterial({color:0xffda73,side:T.DoubleSide}))
+ cloud.frustumCulled=false
+ scene.add(cloud)
+ return time=>{
+   for(let i=0;i<fireflies.length;i++){
+     const [a,b,c,t]=fireflies[i],x=a+.19*cos(time*.47+t),y=b+.186*sin(time*.62+t),z=c+.14*cos(time*.73+t)
+     const rad=.014*Math.max(0,sin(time*(.7+t*.07)+t))**3
+     const j=i*6
+     xyz.setXYZ(j,x-rad,y,z);xyz.setXYZ(j+1,x+rad,y,z);xyz.setXYZ(j+2,x,y+rad*1.46,z)
+     xyz.setXYZ(j+3,x,y,z-rad);xyz.setXYZ(j+4,x,y,z+rad);xyz.setXYZ(j+5,x,y+rad*1.46,z)
+   }
+   xyz.needsUpdate=true
+ }
 }
 function railing(g){
  const rail=child(g,0,0,-2.28)
@@ -317,21 +405,8 @@ function table(g,shadow,halo){
  panel(g,0,0,0,2.04,2.04,new T.MeshBasicMaterial({map:textile(false)}))
  return lantern
 }
-export function seated(root){
- const legs=child(root)
- orb(legs,0x191d31,0,-.241,-.035,.327,.132,.239,false,18)
- for(const s of [-1,1]){
-  const k=[s*.459,-.243,.203],cloth=0x292b41
-  const thigh=orb(legs,cloth,.283*s,-.234,.054,.339,.144,.143,false,14)
-  thigh.rotation.y=-s*.637
-  orb(legs,cloth,...k,.125,.114,.122)
-  rod(legs,cloth,k,[-.092*s,-.281,.362+.033*s],.106,.072)
-  orb(legs,0x14131f,-.151*s,-.281,.346+.033*s,.156,.061,.08)
- }
- batch(legs)
-}
 export function topchan(scene){
- const sky=mountain(scene)
+ const sky=mountain(scene),meadow=knoll(scene)
  const shadow=new T.MeshBasicMaterial({map:discMap('#130b12'),transparent:true,depthWrite:false})
  const halo=new T.MeshBasicMaterial({map:discMap('#ff8f27',true),transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide})
  const corners=[],fabric=[ikat(false),ikat(true)]
@@ -359,14 +434,18 @@ export function topchan(scene){
   corners.push(corner(scene,(i<2?-1:1)*2.26,(i%2?-1:1)*2.26,halo))
  }
  const lantern=table(scene,shadow,halo)
- const key=new T.DirectionalLight(0xffd5af,1.74),rim=new T.DirectionalLight(0x9fbaff,2.48)
+ const key=new T.DirectionalLight(0xffe2c0,1.58),rim=new T.DirectionalLight(0xc4d9ff,2.14)
  key.position.set(-2,4,2.1)
  rim.position.set(2,2,-3.15)
- scene.add(key,rim,new T.HemisphereLight(0xcde0ff,0xce8369,1.16))
+ scene.add(key,rim,new T.HemisphereLight(0xffefe7,0xb9959e,1.59))
  const fire=new T.PointLight(0xffb35d,.9,2.87)
  fire.position.set(1.02,.53,.997)
- scene.add(fire)
+ const fill=new T.PointLight(0xffcc8b,1.33,3.24)
+ fill.position.set(-.333,1.23,.064)
+ scene.add(fire,fill)
  return {shadow,update(cam,time){
+  sky.frame(cam)
+  meadow(time)
   for(const {g,shine} of corners){
    g.visible=g.position.x*cam.position.x+g.position.z*cam.position.z<4
    shine.quaternion.copy(cam.quaternion)
