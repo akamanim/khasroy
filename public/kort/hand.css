@@ -1,0 +1,142 @@
+/* The hand has no controls outside its own bounds. Preserve the table behind it. */
+.kh-hand {
+  position:relative;
+  isolation:isolate;
+  user-select:none;
+  -webkit-user-select:none;
+  overflow:visible;
+  background:radial-gradient(ellipse at 50% 58%,rgba(6,22,27,.64),rgba(7,26,33,.34) 47%,transparent 75%);
+}
+.kh-hand .kh-card {
+  -webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;
+  touch-action:manipulation;
+  appearance:none;
+  position:absolute;
+  top:0;
+  left:0;
+  margin:0;
+  padding:0;
+  border:0;
+  background:none;
+  min-height:0;
+  min-width:0;
+  height:var(--kh-h);
+  width:var(--kh-w);
+  border-radius:9% / 7%;
+  pointer-events:auto;
+  cursor:pointer;
+  transform:translate3d(var(--kh-x),var(--kh-y),0);
+  transition:transform .32s cubic-bezier(.21,.9,.29,1.09),height .28s ease,width .28s ease;
+  opacity:1;
+  outline:none;
+  box-shadow:none;
+  overflow:visible;
+}
+.kh-hand .kh-card:disabled {cursor:default;opacity:1}
+.kh-wide .kh-card {border-radius:7% / 11%}
+.kh-card .kh-arrival,.kh-card .kh-raise,.kh-card canvas {
+  display:block;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border-radius:inherit;
+  pointer-events:none;
+}
+.kh-card .kh-raise {
+  box-shadow:0 1px 0 #9b8361,0 2px 2px rgba(0,0,0,.48),0 3px 10px rgba(0,0,0,.42);
+  transform:translateY(0);
+  transition:transform .19s cubic-bezier(.19,.82,.3,1.15),box-shadow .16s ease;
+}
+.kh-card .kh-raise::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  transition:background-color .17s ease;
+}
+.kh-card.kh-dim .kh-raise::after {background-color:rgba(1,17,25,.38)}
+.kh-card.kh-trump .kh-raise {
+  box-shadow:0 0 0 1px #eab65d,0 0 0 2px #905210,0 3px 8px rgba(0,0,0,.49);
+}
+.kh-card.kh-trump .kh-raise::after {box-shadow:inset 0 0 0 2px #f4bf62,inset 0 0 9px #eab65d66}
+.kh-card .kh-crown,.kh-card .kh-eye {
+  display:none;
+  position:absolute;
+  width:var(--kh-badge);
+  height:var(--kh-badge);
+  box-sizing:border-box;
+  padding:2px;
+  border-radius:50%;
+  background:linear-gradient(#25505a,#102831);
+  color:#ffebbd;
+  stroke:none;
+  border:1px solid #d7a767;
+  box-shadow:0 1px 4px #120c0866;
+  z-index:1;
+}
+.kh-card.kh-trump.kh-lead .kh-crown {
+  display:block;
+  top:10%;
+  left:0;
+  transform:translateX(-78%);
+  background:linear-gradient(#ffe9ab,#d89e4c);
+  color:#382204;
+}
+.kh-card.kh-open .kh-eye {
+  display:block;
+  top:-6%;
+  left:46%;
+  transform:translate(-50%,-20%);
+}
+.kh-card.kh-compact .kh-eye {left:38%}
+.kh-wide .kh-open .kh-eye {left:80%}
+@media (hover:hover) and (pointer:fine) {
+  .kh-card:enabled[aria-pressed="false"]:hover .kh-raise {transform:translateY(-4px)}
+}
+.kh-card:enabled:active .kh-raise {transform:translateY(-1px) scale(.965)}
+.kh-card[aria-pressed="true"] .kh-raise {
+  transform:translateY(calc(-1 * var(--kh-lift))) scale(1.02);
+  box-shadow:0 0 0 2px #ffde8b,0 0 0 4px #a86b1c,0 -4px 17px #f9bf5b99;
+}
+.kh-card[aria-pressed="true"] .kh-raise::after {
+  box-shadow:inset 0 0 0 2px #fff2b3,inset 0 0 18px #ffb30063;
+  background:linear-gradient(115deg,#ffd27c1c 25%,#fff7cd2b 40%,transparent 65%);
+}
+.kh-card:focus-visible .kh-raise {outline:3px solid #68e6c7;outline-offset:1px}
+
+.kh-card.kh-arriving .kh-arrival {
+  transform-style:preserve-3d;
+  animation:kh-deal .42s cubic-bezier(.22,.65,.32,1) var(--kh-delay) both;
+}
+.kh-card.kh-flip .kh-arrival {
+  animation-name:kh-turn-up;
+  animation-duration:.56s;
+}
+.kh-card.kh-flip .kh-raise,.kh-card .kh-back {
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+}
+.kh-card .kh-back {
+  transform:rotateY(180deg);
+  box-shadow:0 6px 14px #0006;
+}
+@keyframes kh-deal {
+  0% {transform:translate(var(--kh-deal-x),var(--kh-deal-y)) rotate(-16deg) scale(.58);opacity:0}
+  22% {opacity:1}
+  76% {transform:translateY(3px) rotate(1deg) scale(1.03)}
+  100% {transform:none}
+}
+@keyframes kh-turn-up {
+  0% {transform:perspective(550px) translate(var(--kh-deal-x),var(--kh-deal-y)) rotate(-11deg) rotateY(180deg) scale(.66);opacity:0}
+  18% {opacity:1}
+  33% {transform:perspective(550px) translateY(-60%) rotate(6deg) rotateY(179deg) scale(1.15)}
+  74% {transform:perspective(550px) translateY(-13%) rotate(-2deg) rotateY(-8deg) scale(1.06)}
+  100% {transform:perspective(550px) rotateY(0deg)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .kh-hand .kh-card,.kh-card .kh-raise,.kh-card .kh-raise::after {transition:none}
+  .kh-card.kh-arriving .kh-arrival {animation:none}
+  .kh-card .kh-back {display:none}
+}
