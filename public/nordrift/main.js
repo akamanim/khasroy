@@ -2,6 +2,9 @@ import {hud,$,notify,clock} from "./hud.js"
 import {effects} from "./effects.js"
 import {sound} from "./sound.js"
 import * as T from '../poker/three/three.js'
+import {cockpit} from './cockpit.js'
+import {loadTextures} from './art.js'
+import {bindDriving,fitDisplay} from './input.js'
 import {world} from './world.js'
 import {vehicle} from './car.js'
 import {Car,angle,clamp,mix,height,smooth,end} from './physics.js'
@@ -10,7 +13,7 @@ let renderer
 try{
   renderer=new T.WebGLRenderer({canvas:document.querySelector('#stage'),antialias:true,alpha:false})
 }catch(e){
-  $('#overlay').hidden=false
+  $('#loading').remove();$('#overlay').hidden=false
   $('section').innerHTML='<h1>NORDRIFT</h1>Для игры нужен WebGL 2. Откройте страницу в современном браузере с включённым аппаратным ускорением.'
   throw e
 }
@@ -18,20 +21,23 @@ const camera=new T.PerspectiveCamera(51,1,.07,1100),scene=new T.Scene()
 scene.add(new T.HemisphereLight(0xfff5ff,0xb1b7ed,1.94))
 let sun=new T.DirectionalLight(0xffd1a5,2.2);sun.position.set(3,5,-6);scene.add(sun)
 let rim=new T.DirectionalLight(0xf0edff,1.25);rim.position.set(-6,4,3);scene.add(rim)
-let moveWorld=world(scene),model=vehicle(scene)
+const textures=await loadTextures().catch(err=>{
+  $('#loading').textContent='Не удалось загрузить трассу. Обновите страницу.'
+  throw err
+})
+const moveWorld=world(scene,textures),model=vehicle(scene),cabin=cockpit(textures.dashboard)
 let car=new Car(),resolution=1
-function resize(){
-  camera.aspect=innerWidth/innerHeight
-  camera.fov=51+Math.max(0,1.31-camera.aspect)*22
-  camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6)*resolution)
-  renderer.setSize(innerWidth,innerHeight,false)
-}
-onresize=resize;resize()
+const resize=fitDisplay((w,h)=>{
+  camera.aspect=w/h
+  cabin.resize(w,h)
+  const ratio=Math.min(devicePixelRatio,1.75)*resolution
+  if(renderer.domElement.width!==Math.floor(w*ratio)||renderer.domElement.height!==Math.floor(h*ratio))renderer.setDrawingBufferSize(w,h,ratio)
+})
 let fx=effects(scene),audio=sound()
 fx.reset(car)
 let elapsed=0,started=false,screen='',muted=true,view=0,camYaw=-.365,camTilt=0
-const key={left:0,right:0,go:0,back:0,hand:0},held=new Map()
+const key={left:0,right:0,go:0,back:0,hand:0}
+const {set,clear}=bindDriving(key,()=>!screen)
 const config={grip:1,assist:.72,sensitivity:1}
 function read(k,def){
   try{return localStorage.getItem('nordrift.'+k)??def}catch{return def}
@@ -54,20 +60,12 @@ $('#defaults').onclick=()=>{
     let e=$('#'+k);e.value=e.defaultValue;e.oninput()
   }
 }
-function updateKeys(){
-  for(let k in key)key[k]=0
-  for(let action of held.values())key[action]=1
-  document.querySelectorAll('[data-key]').forEach(b=>b.classList.toggle('active',!!key[b.dataset.key]))
-}
-function clear(){
-  held.clear();updateKeys()
-}
 function reset(full){
   clear()
   lastHud=-1
   if(full){
     elapsed=0;started=false
-    view=0;camTilt=0
+    camTilt=0
   }
   car=new Car(full?0:clamp(car.s,0,end-1))
   fx.reset(car)
@@ -104,8 +102,9 @@ function pause(){
   else show('pause')
 }
 function cycle(){
-  view=(view+1)%3
-  notify(['Камера сзади','Дальний вид','Вид с капота'][view])
+  view=(view+1)%4
+  document.body.classList.toggle('driver',view===0)
+  notify(['Из салона','Камера сзади','Дальний вид','Вид с капота'][view])
 }
 function toggleSound(){
   muted=!muted
@@ -129,7 +128,7 @@ addEventListener('keydown',e=>{
   const k=bindings[e.code]
   if(k){
     e.preventDefault()
-    if(!e.repeat){held.set(e.code,k);updateKeys()}
+    if(!e.repeat){set(e.code,k)}
     return
   }
   if(e.repeat)return
@@ -137,17 +136,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyR')reset(false)
   if(e.code==='KeyM')toggleSound()
 })
-addEventListener('keyup',e=>{held.delete(e.code);updateKeys()})
-document.querySelectorAll('[data-key]').forEach(el=>{
-  el.onpointerdown=e=>{
-    e.preventDefault()
-    el.setPointerCapture(e.pointerId)
-    held.set(e.pointerId,el.dataset.key);updateKeys()
-  }
-  el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{
-    held.delete(e.pointerId);updateKeys()
-  }
-})
+addEventListener('keyup',e=>{set(e.code)})
 oncontextmenu=e=>e.preventDefault()
 function suspend(){
   clear()
@@ -160,20 +149,27 @@ function cameraMove(dt){
   const {heading:h,a,s,speed}=car
   let boost=smooth(speed/44)
   let slope=(height(s+3)-height(s-3))/6*Math.cos(a-h)
-  const far=view===1,hood=view===2
+  const driver=view===0,far=view===2,hood=view===3
+  model.mount.visible=!driver
   let slip=clamp(Math.atan2(car.v,Math.max(4,car.u)),-.93,.93)
   let target=started?h+.56*slip:h-.365
   camYaw+=angle(target-camYaw)*(1-Math.exp(-dt*(started?5.7:3)))
   camTilt=mix(camTilt,slope,1-Math.exp(-6*dt))
-  let yaw=hood?h:camYaw
+  let yaw=driver?h+slip*.21+car.w*.075:hood?h:camYaw
   let portrait=clamp(1.35-camera.aspect,0,1)
-  let dist=hood?-1.12:(far?10.7:7.56)+.83*boost+portrait*2.45
-  let y=hood?1.22:far?4.5:2.42
+  let dist=driver?-.19:hood?-1.12:(far?10.7:7.56)+.83*boost+portrait*2.45
+  let y=driver?1.39:hood?1.22:far?4.5:2.42
   let vibration=car.impact*.09*Math.sin(elapsed*112)
   camera.position.set(car.x-dist*Math.sin(yaw),car.y+y-camTilt*dist+vibration,-car.d+dist*Math.cos(yaw))
+  if(driver){
+    camera.position.x-=.32*Math.cos(h)
+    camera.position.z-=.32*Math.sin(h)
+    camera.position.y+=.006*Math.sin(s*1.9)*smooth(speed/8)
+  }
   camera.rotation.order='YXZ'
-  camera.rotation.set((hood?-.075:far?-.206:-.092)+camTilt-portrait*.064,-yaw,car.ay*.0017)
-  camera.fov=51+Math.max(0,1.31-camera.aspect)*22+boost*10+(hood?15:0)
+  const pitch=driver?-.167-.185*portrait+car.ax*.0025:(hood?-.075:far?-.206:-.092)-portrait*.064
+  camera.rotation.set(pitch+camTilt,-yaw,car.ay*(driver?.003:.0017))
+  camera.fov=driver?clamp(62+(1.65-camera.aspect)*22,50,91)+boost*4:51+Math.max(0,1.31-camera.aspect)*22+boost*10+(hood?15:0)
   camera.updateProjectionMatrix()
 }
 let accumulator=0,prev=performance.now(),slowFrames=0,lastHud=-1
@@ -204,9 +200,10 @@ function render(now){
   cameraMove(dt)
   model.update(car,dt)
   fx.update(dt,car)
-  moveWorld(camera,car.s)
+  moveWorld(camera,car)
   audio.update(car,!muted&&!screen)
   renderer.render(scene,camera)
+  if(view===0)cabin.draw(renderer,car)
   if(lastHud<0||Math.abs(elapsed-lastHud)>=.03||dt===0){
     hud(car,elapsed)
     lastHud=elapsed
@@ -214,4 +211,5 @@ function render(now){
 }
 requestAnimationFrame(render)
 
+$('#loading').remove()
 document.fonts.ready.then(()=>{lastHud=-1})

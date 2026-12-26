@@ -3,7 +3,7 @@ import {height,road} from './physics.js'
 import {halo,random} from './art.js'
 export function effects(scene){
   const rnd=random(991)
-  const material=new T.PointsMaterial({color:0xffffff,transparent:true,map:halo(),opacity:.97,size:.103,depthWrite:false})
+  const material=new T.PointsMaterial({color:0xffffff,transparent:true,map:halo(),opacity:.97,size:.135,depthWrite:false})
   const snowCount=1800
   const points=new Float32Array(snowCount*3)
   for(let j=0;j<points.length;j+=3){

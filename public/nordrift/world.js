@@ -1,87 +1,52 @@
 import * as T from '../poker/three/three.js'
 import {Batch,col,tau,random,canvasTexture,group,box,halo} from './art.js'
-import {road,end,width,mix,clamp} from './physics.js'
+import {road,end,width,mix} from './physics.js'
 import {makeSky} from './sky.js'
 
 const rnd=random(12345)
-function snowTexture(){
-  const tex=canvasTexture(1024,2048,(ctx,w,h)=>{
-    let pixels=ctx.createImageData(w,h),data=pixels.data
-    let variation=[]
-    for(let x=0;x<w;x++)variation.push((rnd()-.5)*10+5*Math.sin(x*.36)+3*Math.sin(x*.165))
-    for(let y=0;y<h;y++){
-      for(let x=0;x<w;x++){
-        let u=x/w,edge=Math.abs(u-.5)*2
-        let a=0
-        for(let track of [.245,.5,.755]){
-          let dist=Math.abs(Math.abs(u-track+.005*Math.sin(y*.003068+track*7))-.065)
-          a+=Math.max(0,1-dist*22)*.63+Math.max(0,1-dist*55)*.36
-        }
-        let n=rnd()*26-11
-        let light=clamp(1.08-edge**7*.61,0,1)
-        let tone=(a*33+variation[x]+n+Math.sin(x*.056)*6)*light
-        let offset=(y*w+x)*4
-        data[offset]=211-tone+edge**7*16;data[offset+1]=214-tone*.9+edge**7*17;data[offset+2]=230-tone*.7+edge**7*11;data[offset+3]=255
-      }
-    }
-    ctx.putImageData(pixels,0,0)
-    for(let i=0;i<38000;i++){
-      ctx.fillStyle=rnd()<.5?'#ffffff41':'#49568421'
-      let x=rnd()*w,y=rnd()*h
-      ctx.fillRect(x,y,rnd()**5*4+.4,rnd()**4*8+.5)
-    }
-    for(let i=0;i<1200;i++){
-      ctx.fillStyle=rnd()<.5?'#fff9ef25':'#7183aa17'
-      ctx.fillRect(rnd()*w,rnd()*h,rnd()*2+.4,rnd()*152+12)
-    }
-  })
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=8;return tex
-}
-function pine(seed){
-  const R=random(seed*1211+431),snowy=seed%3!==0
-  const map=canvasTexture(400,1024,(c,w,h)=>{
-    const palette=['#101927','#1b293b','#273f55','#476079','#718ba8','#9db3cf','#cbd9eb','#f5f0f1']
-    function line(x,y,x1,y1,width,color){
-      c.strokeStyle=palette[color];c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x1,y1);c.stroke()
-    }
-    line(200,h,200,150,15,1);line(198,h,198,150,6,2)
-    line(200,420,200,4,5,2)
-    for(let i=0;i<118;i++){
-      let f=1-i/119,dx=(i%2===0?1:-1),radius=16+f**.8*(155+22*R()),k=R()
-      let len=radius*(.22+.78*k),x=200+(R()-.5)*9,y=8+f*780
-      let angle=(.26+R()*.83)*(1.7-k*.7)
-      let curve=R()*.34
-      const pt=t=>[x+dx*len*t,y+t*radius*(angle-curve*t)]
-      let size=3+f*10
-      let snowyBranch=R()<(snowy?.83:.39)
-      for(let j=0;j<16;j++){
-        const [x0,y0]=pt(j/16),[x1,y1]=pt((j+1)/16)
-        line(x0,y0,x1,y1,size+3,1)
-      }
-      for(let layer=0;layer<(snowyBranch?3:2);layer++){
-        for(let j=0;j<44;j++){
-          let t=R(),[a,b]=pt(t),intensity=R()
-          let fall=size*(.4+1.7*R())*(1-t*.61)
-          let extent=size*(.2+1.68*R())
-          let light=layer===2? (intensity<.68?(dx===-1?6:5):(dx===-1?7:6)) : (layer===1?2+Math.round(R()*1.55):Math.round(R()))
-          b+=size*(.69-layer*.75)
-          line(a,b,a+dx*extent,b+fall,size*(.35+R()*.48),light)
-          if(layer<2)line(a,b,a-dx*extent*.4,b+fall*1.65,2,light)
-        }
-      }
-    }
-  })
-  const g=new T.PlaneGeometry(.41,1)
+// Re-use one texture atlas. Only the lower trunk is sunk into the terrain.
+function pine(i,map){
+  let g=new T.PlaneGeometry(.5,1)
   g.translate(0,.5,0)
-  const mat=new T.MeshBasicMaterial({map,alphaTest:.41,side:T.DoubleSide})
+  const uv=g.attributes.uv
+  for(let j=0;j<uv.count;j++)uv.setX(j,(i+.008+.984*uv.getX(j))/3)
+  const mat=new T.MeshBasicMaterial({map,alphaTest:.42,side:T.DoubleSide})
   mat.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
       vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
-      mvPosition.xy+=vec2(position.x*length(instanceMatrix[0].xyz),position.y*length(instanceMatrix[1].xyz));
+      mvPosition.xyz+=vec3(position.x*length(instanceMatrix[0].xyz),0.,0.);
+      mvPosition.xyz+=mat3(modelViewMatrix)*vec3(0.,position.y*length(instanceMatrix[1].xyz),0.);
       gl_Position=projectionMatrix*mvPosition;
     `)
   }
   return {g,mat}
+}
+
+// Pools from the dipped headlights are evaluated on the road and snowbanks.
+// World-space coordinates keep them attached to the car even during a slide.
+function snowLight(mesh,pose,bank=false){
+  mesh.material.customProgramCacheKey=()=>bank?'bank':'road'
+  mesh.material.onBeforeCompile=s=>{
+    s.uniforms.carPose={value:pose}
+    s.vertexShader='varying vec2 surface;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n surface=position.xz;')
+    s.fragmentShader='varying vec2 surface;uniform vec4 carPose;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p=surface-carPose.xy;
+      float ahead=dot(p,carPose.zw);
+      float across=abs(dot(p,vec2(-carPose.w,carPose.z)));
+      float cone=smoothstep(1.,5.,ahead)*(1.-smoothstep(10.,37.,ahead));
+      cone*=1.-smoothstep(0.,1.,abs(across-.94)/(1.4+.45*max(0.,ahead)));
+      float shadows=sin(surface.y*.87+surface.x*.32+sin(surface.x*.66)*.6);
+      float shade=.96+.08*shadows+.115*cos(surface.y*.27+surface.x*.21);
+      // A cold sheen on the worn surfaces towards the setting sun.
+      float sheen=pow(max(0.,dot(normalize(p+vec2(.0001)),vec2(.12,-.993))),48.);
+      float frost=smoothstep(.06,.61,diffuseColor.r);
+      diffuseColor.rgb+=vec3(.46,.18,.048)*sheen*frost;
+      ${bank?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.91,.95),.68);':''}
+      diffuseColor.rgb*=vec3(.33,.42,.63)*shade + cone*vec3(.98,.87,.68);
+    `)
+  }
 }
 function arrowTexture(){
   return canvasTexture(128,160,(c,w,h)=>{
@@ -100,11 +65,15 @@ function flagTexture(){
   })
 }
 
-export function world(scene){
-  scene.fog=new T.FogExp2(0xe9cbd2,.0069)
-  const sky=makeSky(scene)
-  const snow=snowTexture(),arrow=arrowTexture(),shadow=halo('51,64,99',.75)
-  const pines=Array.from({length:6},(_,i)=>pine(i))
+export function world(scene,textures){
+  scene.fog=new T.FogExp2(0x76869b,.0051)
+  const sky=makeSky(scene,textures.pass)
+  const pose=new T.Vector4()
+  const snow=textures.ice
+  snow.wrapS=snow.wrapT=T.MirroredRepeatWrapping
+  snow.anisotropy=8
+  const arrow=arrowTexture(),shadow=halo('51,64,99',.75)
+  const pines=Array.from({length:3},(_,i)=>pine(i,textures.spruce))
 
   const chunks=[]
   const plane=new T.PlaneGeometry(1,1)
@@ -117,7 +86,7 @@ export function world(scene){
     chunks.push({section,start})
     const lane=new Batch(),bank=new Batch(),things=new Batch(),shade=new Batch()
     const trees=pines.map(()=>[])
-    let last=[],baseColor=col(0xe6ebfa)
+    let last=[],baseColor=col(0xf8fbff)
     for(let s=start;s<=start+80;s+=2){
       let tint=.92+.062*Math.sin(s*.097)+.023*Math.sin(s*.92)
       let points=[]
@@ -138,16 +107,17 @@ export function world(scene){
           let j=sign<0?0:1
           if(k&&s>start){
             let a=last[j][k-1],b=last[j][k],c=r[k-1]
-            let light=(dist>8?.91:dist>7?.98:.86)+(rnd()-.5)*.13
-            bank.face([a,b,c],baseColor.clone().multiplyScalar(light))
-            bank.face([b,c,pt],baseColor.clone().multiplyScalar(light+.065))
+            let light=(dist>10?.78:dist>7?.98:.86)+(rnd()-.5)*.13
+            const uv=points=>points.flatMap(([x,,z])=>[x*.074,z*.079])
+            bank.face([a,b,c],baseColor.clone().multiplyScalar(light),uv([a,b,c]))
+            bank.face([b,c,pt],baseColor.clone().multiplyScalar(light+.065),uv([b,c,pt]))
           }
         }
         points.push(r)
       }
       if(s>start){
-        const v=s/28,u=(s-2)/28
-        lane.face([last[0][0],last[1][0],points[1][0],points[0][0]],new T.Color(tint,tint,tint),[0,u,1,u,1,v,0,v])
+        const v=s/16,u=(s-2)/16
+        lane.face([last[0][0],last[1][0],points[1][0],points[0][0]],new T.Color(tint,tint,tint),[-.5,u,1,u,1,v,-.5,v])
       }
       last=points
       if(s===start+80)continue
@@ -155,14 +125,14 @@ export function world(scene){
         if(s%12===0){
           let q=road(s,sign*7.13)
           const pole=(h,H,w,c)=>things.solid(q.x,q.y+h,-q.d,w,H,w,c,q.a)
-          pole(.82,1.31,.126,0xf3f3ff);pole(1.22,.36,.13,0x21253b);pole(1.26,.125,.136,0xff4325)
+          pole(.82,1.31,.126,0xb0bfd2);pole(1.22,.36,.13,0x161e28);pole(1.26,.105,.136,0xff5527)
         }
         const bend=angleAt(s)
-        if(sign*bend<-.135&&s%12===6){
+        if(sign*bend<-.155&&s%12===6){
           let q=road(s,sign*7.85)
           things.solid(q.x,q.y+1.22,-q.d,.105,2.16,.105,0x505163)
           let face=new T.Mesh(plane,signMat)
-          face.position.set(q.x,q.y+2,-q.d);face.scale.set(1.26,1.54,1)
+          face.position.set(q.x,q.y+2,-q.d);face.scale.set(.95,1.18,1)
           face.rotation.y=-q.a-sign*.44
           face.rotation.z=sign>0?0:Math.PI
           section.add(face)
@@ -173,14 +143,14 @@ export function world(scene){
           let dist=10+k*8+rnd()*8
           if(clearing&&dist<34||rnd()<.22||dist>24&&sign*bend>.25)continue
           const q=road(s+rnd()*2,sign*8.6);q.x+=sign*(dist-8.6)
-          let h=(7+10*rnd())*(sign>0&&s<115&&s>0?.66:1)*(dist>25?1.27:1)
+          let h=(6+10*rnd())*(sign>0&&s<115&&s>0?.56:1)*(dist>25?1.27:1)
           dummy.position.set(q.x,q.y-.65+Math.min(30,Math.max(0,dist-10))*(.14+.15*Math.sin(q.s*.042+sign*2)+.072*Math.sin(q.s*.092)),-q.d)
           dummy.rotation.y=rnd()*tau
           dummy.scale.set(h*(.83+Math.sin(s)*.22),h*(.75+rnd()*.51),h)
           dummy.updateMatrix()
           trees[Math.floor(rnd()*trees.length)].push(dummy.matrix.clone())
           if(dist<19){
-            let corners=[[-4,-5],[4,-5],[4,5],[-4,5]].map(([x,z])=>[q.x+x,q.y+.49,-q.d+z])
+            let corners=[[-4,-5],[4,-5],[4,5],[-4,5]].map(([x,z])=>[q.x+x,q.y+.36,-q.d+z])
             shade.face(corners,0xffffff,[0,0,1,0,1,1,0,1])
           }
         }
@@ -206,8 +176,8 @@ export function world(scene){
       }
     }
     function angleAt(s){return road(s+10).a-road(s-10).a}
-    lane.mesh(section,{map:snow})
-    bank.mesh(section);things.mesh(section)
+    snowLight(lane.mesh(section,{map:snow}),pose)
+    snowLight(bank.mesh(section,{map:snow}),pose,true);things.mesh(section)
     shade.mesh(section,{map:shadow,transparent:true,depthWrite:false})
     trees.forEach((arr,k)=>{
       if(!arr.length)return
@@ -223,7 +193,9 @@ export function world(scene){
   banner.position.y=5.7;banner.scale.set(13.8,1.75,1);gate.add(banner)
   let floor=new T.Mesh(plane,new T.MeshBasicMaterial({color:0xe2dfef}))
   floor.rotation.x=-Math.PI/2;floor.scale.set(2000,2000,1);scene.add(floor)
-  return (camera,s)=>{
+  return (camera,car)=>{
+    const s=car.s
+    pose.set(car.x,-car.d,Math.sin(car.heading),-Math.cos(car.heading))
     sky.position.copy(camera.position)
     floor.position.set(camera.position.x,-22,camera.position.z)
     for(let item of chunks)item.section.visible=Math.abs(item.start+40-s)<385

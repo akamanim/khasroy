@@ -85,7 +85,7 @@ export function hud(car,elapsed){
   tips.style.opacity=elapsed>3.6?0:1
   if(last!==car.s||elapsed===0||car.speed>.05)mini(car)
   last=car.s
-  tach(car.rpm)
+  if(!document.body.classList.contains("driver"))tach(car.rpm)
 }
 let id
 export function notify(text){

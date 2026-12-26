@@ -102,3 +102,58 @@ section{padding:19px 25px}h1{font-size:24px;margin:8px 0}
 #touch .pedals button{height:66px;font-size:9px}
 #touch button[data-key=go]{height:78px}
 }
+html,body{width:100%;height:100%;overflow:hidden;position:fixed;inset:0;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+#display{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;touch-action:none;container-type:size}
+#stage,#hud,#shade,#overlay{position:absolute}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#101626;z-index:4}
+#touch,#touch *{touch-action:none;-webkit-touch-callout:none}
+#touch button,#touch button.active{transform:none}
+#touch button.active,#touch button[data-key=go].active{background:#eb412c;border-color:white;box-shadow:inset 0 1px 8px #0007}
+#touch svg{pointer-events:none}
+.driver #dial canvas,.driver #units,.driver #gear,.driver #speed{display:none}
+.driver #dial{background:none}
+.driver #map{width:clamp(110px,16vh,180px);bottom:var(--gap)}
+.driver #shade{background:linear-gradient(#0a11236e,transparent 19%,transparent 85%,#09091435),radial-gradient(ellipse,transparent 54%,#0c111d3b)}
+.driver #tips{bottom:17px}
+.driver #timer{font-size:clamp(22px,2.1vw,32px)}
+.driver .brand{font-size:clamp(26px,2.3vw,38px)}
+@media(pointer:coarse),(max-width:740px){
+  .driver #map{display:none}
+  #touch{padding:0 max(var(--gap),env(safe-area-inset-right)) 0 max(var(--gap),env(safe-area-inset-left))}
+  #touch>div{gap:clamp(7px,1.5vw,14px)}
+  #touch button{border:1.5px solid #fffa;background:#13172299}
+  nav{right:max(var(--gap),env(safe-area-inset-right))}
+  header{left:max(var(--gap),env(safe-area-inset-left))}
+}
+@container (max-width: 600px){
+  .driver #timer{top:85px}
+  #touch{padding:0 10px}
+  #touch>div{gap:5px}
+  #touch button{width:clamp(42px,16cqw,70px);height:clamp(42px,16cqw,70px)}
+  #touch .pedals button{font-size:clamp(8px,2.35cqw,11px)}
+  #touch #reset{left:12px;bottom:80px}
+}
+@container (max-height: 340px){
+  #touch button{height:50px;width:52px}
+  #touch .pedals button{height:55px;font-size:9px}
+  #touch button[data-key=go]{height:69px}
+  #touch #reset{bottom:60px}
+  .driver #timer{top:var(--gap)}
+}
+#display{transform-origin:top left}
+.driver #dial{display:none}
+#overlay{touch-action:pan-y}
+section{touch-action:pan-y}
+@media(pointer:coarse){
+  #touch #reset{left:max(var(--gap),env(safe-area-inset-left))}
+  #touch button[data-key=go].active{background:#ff5e34}
+  #touch button.active{border-width:2px}
+}
+@media(pointer:coarse) and (orientation:landscape){
+  #touch button{width:clamp(58px,8.5vw,85px);height:clamp(58px,8.5vw,85px)}
+  #touch .pedals button{font-size:clamp(10px,1.23vw,13px)}
+  #touch #reset{bottom:clamp(73px,10vw,104px)}
+}
+@media(max-width:360px){
+  .driver .brand{font-size:21px}
+}

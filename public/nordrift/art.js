@@ -68,3 +68,13 @@ export class Batch{
     parent.add(mesh);return mesh
   }
 }
+
+export async function loadTextures(){
+  const loader=new T.TextureLoader()
+  const entries=await Promise.all(['pass','ice','spruce','dashboard'].map(async name=>{
+    const tex=await loader.loadAsync('/nordrift/textures/'+name+'.webp')
+    tex.colorSpace=T.SRGBColorSpace
+    return [name,tex]
+  }))
+  return Object.fromEntries(entries)
+}
