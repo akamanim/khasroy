@@ -47,20 +47,19 @@ function newDeal(dealer, deal, scores, random, opening=false) {
 
 function completeDeal(state, choice) {
   const order = seats.map(j=>step(state.dealer,j+1))
-  for (const count of [5,4,3,1]) {
+  for (const count of choice===null?[5,4,3,1]:[5,4,4]) {
     for (const seat of order) {
       if (count===5 && state.hands[seat].length) continue
       const packet = state.deck.splice(0,count)
       state.hands[seat].push(...packet)
-      if (count===1) state.up[seat] = packet[0]
+      if (count===1) state.up[seat]=packet[0]
     }
   }
   if (choice===null) {
     // At equal rank the first high card in the dealing order wins the draw.
     state.holder = order.reduce((a,b)=>rank(state.up[b])>rank(state.up[a])?b:a)
   }
-  state.by13 = choice==='13'
-  state.trump = choice===null || state.by13 ? suit(state.up[state.holder]) : choice
+  state.trump = choice===null ? suit(state.up[state.holder]) : choice
   state.turn = state.holder
   state.phase = 'play'
 }
@@ -82,7 +81,7 @@ export function view(state, seat) {
   const {phase,deal,dealer,holder,turn,scores,overtime,up,tricks,table,history,
     trump,by13,run,blocked,bavan,result} = state
   return copy({
-    phase,deal,dealer,holder,turn,scores,overtime,up,tricks,table,history,
+    phase,deal,dealer,holder,turn,scores,overtime,up:deal===1?up:[null,null,null,null],tricks,table,history,
     trump,by13,run,blocked,bavan,result,seat,
     counts:state.hands.map(h=>h.length),hand:state.hands[seat]||[],
     canRedeal:canRedeal(state,seat)
@@ -208,7 +207,7 @@ export function move(state,seat,action,random=Math.random) {
   if (state.phase==='over') fail('Матч завершён')
   if (state.turn!==seat) fail('Сейчас ход другого игрока')
   if (state.phase==='choose' && action.type==='choose') {
-    if (![...SUITS,'13'].includes(action.suit)) fail('Выбери масть или тринадцатую карту')
+    if (!SUITS.includes(action.suit)||!state.hands[seat].some(c=>suit(c)===action.suit)) fail('Выбери масть из первых пяти карт')
     completeDeal(next,action.suit)
   } else if (state.phase==='play' && action.type==='redeal' && canRedeal(state,seat)) {
     return newDeal(step(state.holder,3),state.deal+1,next.scores,random)
@@ -227,7 +226,7 @@ export function move(state,seat,action,random=Math.random) {
 }
 
 // The bot can run entirely from view(). Its memory uses only the cards on
-// the table, prior tricks, exposed thirteenths, and its own hand.
+// the table, prior tricks and its own hand.
 function memory(s) {
   const played = new Set(), voids=seats.map(()=>new Set())
   for (const table of [...s.history.map(t=>t.table),s.table]) {
@@ -269,7 +268,6 @@ function selectCard(s, memory) {
       } else {
         if (risk(c)) priority-=high?75:8
         if (voids[partner].has(suit(c)) && !voids[partner].has(trump)) priority+=14
-        if (s.up[partner] && suit(s.up[partner])===suit(c) && rank(s.up[partner])>rank(c)) priority+=8
         if (!high && count(c)===1) priority+=9
       }
       return priority

@@ -1,7 +1,7 @@
 // Shared clock for the room, the 3D dealer and the local hand. All times in ms.
-// A pause starts AFTER the last packet has landed, including the final reveal.
+// A pause starts AFTER the last packet has landed, including the final four.
 const flight=750, interval=500, pause=1000
-export const trickTime=3200
+export const trickTime=3200, roundTime=2200
 
 export function dealPlan(step,dealer,remaining){
   const holder=(dealer+1)%4
@@ -16,9 +16,10 @@ export function dealPlan(step,dealer,remaining){
     for(let j=first;j<end;j++){
       const seat=(holder+j)%4
       const land=start+flight
-      // The hand fans out at 54 ms per card, with a slower final flip.
-      const handAt=land-(wave===2?560:420)-54*(n-1)
-      seq.push({seat,n,wave,start,land,handAt,reveal:wave===2})
+      // Only the opening deal shows the 13th card at each seat.
+      const reveal=step==='full'&&wave===2
+      const handAt=land-(reveal?560:420)-54*(n-1)
+      seq.push({seat,n,wave,start,land,handAt,reveal})
       start+=interval
     }
     start=seq.at(-1).land+(step==='first'?300:pause)

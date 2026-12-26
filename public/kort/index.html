@@ -15,6 +15,8 @@
 <link rel="preload" href="/kort/portrait.webp" as="image" media="(max-aspect-ratio:11/10)">
 <link rel="stylesheet" href="/kort/style.css">
 <link rel="stylesheet" href="/kort/hand.css">
+<link rel="stylesheet" href="/kort/hall.css">
+<link rel="stylesheet" href="/kort/boutique.css">
 <script type="module" src="/kort/main.js"></script>
 </head><body>
 <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -32,18 +34,29 @@
 <symbol id="history" viewBox="0 0 24 24"><path d="M3 6v5h5M3 11a9 9 0 1 1 2 7M12 7v5l4 2"/></symbol>
 <symbol id="reset" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
 <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16Q3 16 3 14V6q0-3 3-3h8q2 0 2 1"/></symbol>
+<symbol id="smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><circle cx="9" cy="10" r=".7"/><circle cx="15" cy="10" r=".7"/><path d="M8 14q4 5 8 0"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M4 8h16l1 13H3L4 8ZM8 10V7a4 4 0 1 1 8 0v3"/></symbol>
+<symbol id="enter" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2c0-7 16-7 16 0v2"/></symbol>
 </svg>
 <main id="home">
 <header><div class="brand"><img src="/kort/mark.svg" alt="">KHASROY</div>
-<nav><button class="glass" data-op="help" aria-label="Правила"><svg><use href="#book"/></svg><span>Правила</span></button>
+<nav>
+<button id="account" class="glass" data-op="account"><svg><use href="#user"/></svg>Войти</button>
+<button class="glass" data-op="shop" aria-label="Магазин"><svg><use href="#bag"/></svg><span>Магазин</span></button>
+<button class="glass" data-op="help" aria-label="Правила"><svg><use href="#book"/></svg><span>Правила</span></button>
 <button class="glass audio" data-op="audio" aria-label="Звук"><svg><use href="#sound"/></svg></button></nav></header>
 <section id="welcome">
-<div class="decor"><i></i><img src="/kort/mark.svg" alt=""><i></i></div>
 <h1>КОРТ</h1>
 <p class="sub">Уйгурская игра <b>◆</b> 2 на 2</p>
-<button class="prime" id="practice" data-op="practice"><svg><use href="#play"/></svg>Тренировка</button>
-<button class="sec" data-op="online"><svg><use href="#two"/></svg>Играть с друзьями</button>
-<button id="player" data-op="profile" aria-label="Имя и персонаж"><i class="avatar"></i><span></span><svg><use href="#edit"/></svg></button>
+<div class="titleRow"><strong>Столы чайханы</strong><button id="player" aria-label="Имя и персонаж" data-op="profile"></button></div>
+<section id="tables" aria-label="Столы чайханы">
+<button data-op="watch"><span class="portraits"></span><span class="tableText">Самовар<small><i class="dot"></i>Играют 4 бота · <span id="demoScore"></span></small></span><b>Смотреть</b></button>
+<button data-op="pair"><span class="portraits"></span><span class="tableText">Два друга<small>2 бота · 2 места</small></span><b>Вдвоём</b></button>
+<button data-op="solo"><span class="portraits"></span><span class="tableText">Дастархан<small>3 бота · 1 место</small></span><b>Сесть</b></button>
+</section>
+<button class="prime" data-op="online"><svg><use href="#two"/></svg>Своя комната</button>
+<div class="shortcuts"><button id="practice" data-op="practice"><svg><use href="#play"/></svg>Тренировка</button><button data-op="code">Войти по коду <svg><use href="#enter"/></svg></button></div>
 </section>
 </main>
 <main id="game" hidden>
@@ -57,7 +70,9 @@
 <canvas id="room" aria-label="Игроки за столом в чайхане"></canvas>
 <div id="flat" hidden></div>
 <div id="names"></div>
-<div id="message"></div><div id="streak" role="group" aria-label="Карты в текущей взятке"></div>
+<div id="message"></div>
+<button class="glass" id="emoteKey" data-op="emotions" aria-label="Эмоции"><svg><use href="#smile"/></svg></button>
+<div id="emoteBar" hidden></div>
 <div id="loading" hidden>Накрываем стол…</div>
 <button class="glass corner left" data-op="log" aria-label="История взяток"><svg><use href="#history"/></svg></button>
 <button class="glass corner right" data-op="camera" aria-label="Вернуть камеру"><svg><use href="#reset"/></svg></button>

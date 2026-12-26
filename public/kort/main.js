@@ -1,7 +1,9 @@
 import {start,view,move,legal,bot,declarations} from './rules.js'
 import {landing} from './tricks.js'
 import {cardFace,makeHand} from './hand.js'
-import {dealPlan,lengths,trickTime} from './dealing.js'
+import {exhibition} from './exhibition.js'
+import {boutique} from './boutique.js'
+import {dealPlan,lengths,trickTime,roundTime} from './dealing.js'
 import {request} from './network.js'
 import {unlock,toggle,silent,sound,announce,preloadCast,reaction,inGame} from './audio.js'
 
@@ -24,7 +26,7 @@ const mini=code=>{
 }
 const teamClass=i=>me%2===i%2?'ours':'theirs'
 const nameOf=i=>esc(players[i]?.name||'Игрок')
-const you=i=>i===me?'Ты':nameOf(i)
+const you=i=>i===me&&mode!=='watch'?'Ты':nameOf(i)
 const teamName=t=>t===me%2?'Ваша команда':'Соперники'
 const tags=seats.map(i=>{
   const el=document.createElement('div')
@@ -40,6 +42,30 @@ try{
 let draft,screen='',toastTime,mode='',scene,loading=false,players=[],me=0,selected=null,state=null,raw=null,room=null
 let version=0,offline=false,deadline=0,ready=false,epoch=0,turnTimer=0,pollTimer=0,gameTimers=[],sendBusy=false,polling=false
 let lineTimer=0,lastSpeech=null,replayCode='',showOpen=false,packed=false
+const gearShop=boutique({request,changed:wallet,toast})
+const reactions={wave:['👋','Привет'],laugh:['😂','Смешно'],salute:['🫡','Салют'],respect:['🤝','Уважение'],win:['✊','Есть!'],facepalm:['🤦','Эх…'],clap:['👏','Браво'],shrug:['🤷','Не знаю']}
+let shown=[],bubbles=[],lastEmote=0
+const watchPlayers=[7,5,9,2].map((avatar,i)=>({name:cast[avatar],bot:true,avatar,gear:[['doppa','rose'],['star'],['beads'],['fedora']][i]}))
+const showExhibition=({game:g,delay,remaining})=>{
+  $('#demoScore').textContent=g.tricks.join('–')
+  if(mode==='watch'&&!loading){
+    deadline=Date.now()+remaining
+    display(g,delay)
+  }
+}
+const exhibitionState=exhibition(showExhibition)
+function wallet(user){
+  $('#account').innerHTML=icon('user')+(user?'<b>'+esc(user.login)+'</b><small>'+(user.unlimited?'∞':user.coins.toLocaleString('ru-RU'))+'</small>':'Войти')
+  $('#account').setAttribute('aria-label',user?'Кошелёк '+user.login:'Войти')
+}
+function emote(seat,action,at){
+  if(!state||!reactions[action]||shown[seat]===at)return
+  shown[seat]=at
+  scene?.event('emotion',{seat,action})
+  const event={emoji:reactions[action][0]}
+  bubbles[seat]=event;labels()
+  setTimeout(()=>{if(bubbles[seat]===event){bubbles[seat]=null;if(state)labels()}},2180)
+}
 function updateUser(){
   $('#player').innerHTML=avatar(profile.avatar)+'<span>'+esc(profile.name)+'</span>'+icon('edit')
 }
@@ -94,38 +120,40 @@ function help(){
   dialog('help','Как играть в Корт',
     '<p>Играют двое против двоих. Напарник сидит напротив. Ход идёт по часовой стрелке. Старшинство карт от двойки до туза.</p>'+
     '<h3>Раздача и козырь</h3><p>Первую сдачу раздают в три круга по 5, 4 и 4 карты с секундной паузой после каждого круга. Последняя карта каждого игрока открывается. Старшая открытая карта определяет козырь и того, кто начинает. При равенстве первенство у карты, выданной раньше.</p>'+
-    '<p>Дальше держатель козыря по первым пяти картам выбирает масть или свою тринадцатую. Если в руке нет валета, дамы и короля, он может попросить пересдачу до первого хода.</p>'+
+    '<p>Со второй сдачи только держатель получает пять карт. Он выбирает одну из их мастей. Затем остальным раздают по пять, и всем дважды по четыре. Тринадцатые карты остаются закрытыми. Если в руке нет валета, дамы и короля, он может попросить пересдачу до первого хода.</p>'+
     '<h3>Ход</h3><p>Смахни карту вверх, нажми её дважды или подтверди ход кнопкой. Отвечай в масть. Нет такой масти — сбрасывай любую. Самый старший козырь или старшая карта первой масти забирает взятку. Взявший ходит следующим.</p>'+
     '<p>Золотой контур отмечает козыри, глаз на пару секунд отмечает открытую тринадцатую. Затем она уходит в руку. Буква «С» у имени обозначает сдающего, «К» — держателя козыря.</p>'+
     '<h3>Объявления</h3><p>При заходе с козыря выбирай «Царь» на один заход или «Троп» на три, если есть три козыря и меньше пяти взяток. Держатель с семью козырями может объявить большой троп на первом ходу. После серии команда заходит с другой масти, если такая есть.</p>'+
     '<h3>Счёт</h3><p>Каждая закрытая пачка перед игроком — одна взятка. Ваши взятки с напарником складываются. Семь взяток дают одно очко. При 7 – 0 можно забрать корт за 5 очков или ат-корт за 7 против держателя. Можно рискнуть и пойти на бавян. Все 13 взяток дают победу в матче. Если соперники заберут хотя бы одну, они получат 5 очков.</p>'+
     '<p>Победа в матче от 7 очков с перевесом в два. При 7 – 6 игра продолжается. Раздаёт сидящий перед держателем козыря. После корта право козыря переходит напарнику.</p>'+button('close','Понятно','prime'))
 }
-function online(code=''){
+function online(code='',onlyCode=false){
   replayCode=code
-  dialog('online',code?'Тебя пригласили':'Играть с друзьями',
+  dialog('online',code?'Тебя пригласили':onlyCode?'Войти по коду':'Своя комната',
     '<button class="place mine" data-op="profile">'+avatar(profile.avatar)+esc(profile.name)+'<small>'+icon('edit')+'</small></button>'+
-    (!code?button('create','Создать комнату','prime'):'')+
+    (!code&&!onlyCode?button('create','Создать комнату','prime'):'')+
     '<h3>Вход по коду</h3><input id="invite" aria-label="Код комнаты" maxlength="9" autocapitalize="characters" autocomplete="off" placeholder="8 знаков" value="'+esc(code)+'">'+button('join','Занять место',code?'prime':'sec')+
     '<p>Напарники сидят напротив. За свободные места при старте сядут боты.</p>')
 }
 function lobby(){
   let html='<div class="row"><span id="code">'+room.code+'</span>'+button('copy',icon('copy')+' Ссылка','glass')+'</div>'
+  if(room.format==='pair')html+='<p>Отправь ссылку напарнику. Как только он сядет напротив, начнётся игра против двух ботов.</p>'
   for(let side of [me%2,1-me%2]){
     html+='<h3>'+teamName(side)+'</h3>'
     for(let i of [side,side+2]){
       const p=players[i]
-      if(p)html+='<div class="place '+(me===i?'mine':'')+'">'+avatar(p.avatar)+nameOf(i)+'<small>'+(me===i?'Вы':side===me%2?'Напарник':'Соперник')+'</small></div>'
+      if(p)html+='<div class="place'+(p.bot?' bot':'')+'">'+avatar(p.avatar)+nameOf(i)+'<small>'+(p.bot?'Бот':me===i?'Вы':side===me%2?'Напарник':'Соперник')+'</small></div>'
+      else if(room.format==='pair')html+='<div class="place empty">Ждём напарника…</div>'
       else html+='<button class="place empty" data-op="seat" data-id="'+i+'">+ Пересесть сюда</button>'
     }
   }
-  html+='<p>'+(room.host?'Можно начинать. Боты займут свободные места.':'Когда хозяин начнёт, ты окажешься за столом.')+'</p>'
-  if(room.host)html+=button('start','Начать матч','prime')
-  dialog('lobby','Комната',html+button('exit','Покинуть комнату'),true)
+  if(!room.format)html+='<p>'+(room.host?'Можно начинать. Боты займут свободные места.':'Когда хозяин начнёт, ты окажешься за столом.')+'</p>'
+  if(room.host)html+=button('start',room.format==='pair'?'Начать с ботом вместо друга':'Начать матч','prime')
+  dialog('lobby',room.format==='pair'?'Два друга':'Комната',html+button('exit','Покинуть комнату'),true)
 }
 function menu(){
   dialog('menu','Khasroy Kort',
-    '<p>'+(room?'Комната '+room.code+' · 35 секунд на ход':'Тренировка с тремя ботами')+'</p>'+
+    '<p>'+(room?'Комната '+room.code+' · 35 секунд на ход':mode==='watch'?'Самовар · партия четырёх ботов':'Тренировка с тремя ботами')+'</p>'+
     button('close','Вернуться к столу','prime')+button('help','Правила')+button('log','История взяток')+
     (room?button('copy','Скопировать ссылку'):'')+button('exit','Выйти в меню'))
 }
@@ -146,15 +174,16 @@ function callPrompt(calls){
     calls.map((c,i)=>button('call-'+c,callName[c]+' · '+hints[c],i?'sec':'prime')).join(''))
 }
 function promptTurn(){
-  if(!ready || !state || modal.open)return
+  if(!ready || !state || modal.open || mode==='watch')return
   const s=state
-  if(s.phase==='over'||s.phase==='round'){
-    const r=s.result,end=s.phase==='over',win=r.team===me%2
+  if(s.phase==='over'){
+    const r=s.result,win=r.team===me%2
     const title={kort:'Корт',atkort:'Ат-корт',bavan:'Бавян',atbavan:'Ат-бавян',miss:'Бавян сорван',broken:'Троп прерван',win:'Партия'}[r.kind]
     const tally=s.scores[me%2]+' – '+s.scores[1-me%2]
-    dialog('end',end?(win?'Вы выиграли матч!':'Матч за соперниками'):title+' · '+(win?'Вы победили':'Они победили'),
+    dialog('end',win?'Вы выиграли матч!':'Матч за соперниками',
       '<p>'+title+' · '+teamName(r.team)+' +'+r.points+'</p><h2>'+tally+'</h2><p>'+(s.overtime?'Овертайм. Нужен перевес в два очка.':'Взятки за сдачу  '+s.tricks[me%2]+' – '+s.tricks[1-me%2])+'</p>'+
-      (end?(!room||room.host?button('restart','Реванш','prime'):'<p>Хозяин может начать новый матч.</p>'):(room?'<p>Следующая сдача начнётся автоматически.</p>':button('next','Следующая сдача','prime')))+button('exit','Выйти в меню'),true)
+      (win&&room&&gearShop.get()&&!gearShop.get().unlimited?'<p>Награда за матч · 5 000 монет</p>':'')+
+      (!room||room.host?button('restart','Реванш','prime'):'<p>Хозяин может начать новый матч.</p>')+button('exit','Выйти в меню'),true)
     return
   }
   if(s.turn!==me)return
@@ -162,7 +191,8 @@ function promptTurn(){
     dialog('risk','Семь всухую!','<p>Для бавяна забери оставшиеся шесть взяток. Победа за все 13 завершит матч. Одна потерянная взятка отдаст пять очков соперникам.</p>'+button('stop','Забрать '+(s.holder%2===me%2?'корт · 5':'ат-корт · 7'),'prime')+button('risk','Идти на бавян'),true)
   }
   if(s.phase==='choose'){
-    dialog('choose','Выбери козырь','<div class="row">'+s.hand.map(mini).join('')+'</div><p>Назови масть или доверься своей последней карте.</p><div class="suits row">'+Object.keys(symbols).map(s=>button('suit-'+s,mini(s),'')).join('')+'</div>'+button('suit-13','На тринадцатую','prime'),true)
+    const suits=[...new Set(s.hand.map(c=>c[1]))]
+    dialog('choose','Выбери козырь','<p>Остальные игроки ждут твоего выбора.</p><div class="row">'+s.hand.map(mini).join('')+'</div><div class="suits row">'+suits.map(s=>'<button class="choose-suit" aria-label="'+suitName[s]+'" data-op="suit-'+s+'">'+mini(s)+'</button>').join('')+'</div>',true)
   }
 }
 
@@ -184,8 +214,8 @@ function flat(){
     return [50-r*Math.sin(theta),50+r*Math.cos(theta)]
   }
   for(let i of seats){
-    const [x,y]=point(i,39)
-    anchor(i,x*flat.clientWidth/100,y*flat.clientHeight/100+18,true)
+    const [x,y]=point(i,34)
+    anchor(i,x*flat.clientWidth/100,flat.clientHeight*.43+(y-50)*Math.min(flat.clientWidth,flat.clientHeight)/100+18,true)
   }
   const winners=state.history.map(t=>t.winner)
   if(packed)winners.push(state.turn)
@@ -204,11 +234,18 @@ function flat(){
   }
   if(packed)return
   for(const [i,t] of state.table.entries()){
-    const c=document.createElement('canvas'),x=50+(i-1.5)*3.8,y=43+i*.9
+    const c=document.createElement('canvas'),angle=(t.seat-me)*Math.PI/2
+    const x=50-6*Math.sin(angle),y=43+scale/flat.clientHeight*7*Math.cos(angle)
     c.style.rotate=(i*6-8)+'deg'
     c.width=250;c.height=350
     c.getContext('2d').drawImage(cardFace(t.card),0,0,250,350)
     c.style.left=x+'%';c.style.top=y+'%';flat.append(c)
+    const caption=document.createElement('span')
+    caption.textContent=t.seat===me&&mode!=='watch'?'Ты':players[t.seat].name
+    caption.className='playedBy '+teamClass(t.seat)
+    caption.style.left=50-17*Math.sin(angle)+'%'
+    caption.style.top=43+scale/flat.clientHeight*18*Math.cos(angle)+'%'
+    flat.append(caption)
   }
 }
 window.addEventListener('resize',flat)
@@ -241,8 +278,9 @@ function labels(){
     const flags=(i===s.dealer?'С':'')+(ready&&s.holder===i?'К':'')
     el.className='tag '+teamClass(i)+(ready&&s.turn===i?' active':'')
     el.innerHTML=(!scene&&!loading?avatar(players[i].avatar):'')+
-      (flags?'<em>'+flags+'</em>':'')+'<span>'+you(i)+'</span>'+(ready&&showOpen?mini(s.up[i]):'')+
-      (lastSpeech?.seat===i?'<strong>'+lastSpeech.text+'</strong>':'')
+      (flags?'<em>'+flags+'</em>':'')+'<span>'+you(i)+'</span>'+
+      (!scene&&ready&&showOpen?mini(s.up[i]):'')+
+      (lastSpeech?.seat===i?'<strong>'+lastSpeech.text+'</strong>':bubbles[i]?'<strong class="gesture">'+bubbles[i].emoji+'</strong>':'')
   }
 }
 function speak(play){
@@ -258,7 +296,7 @@ function scoreboard(){
   const teams=[me%2,1-me%2]
   const target=s.bavan==null?7:13
   const rows=teams.map((t,j)=>{
-    const name=j?'Они':'Мы'
+    const name=mode==='watch'?(j?'Б':'А'):j?'Они':'Мы'
     const label=name+' — '+s.tricks[t]+' из '+target
     return '<div class="'+teamClass(t)+'" role="img" aria-label="'+label+'">'+name+
       ' <b>'+s.tricks[t]+'</b><span>/'+target+'</span></div>'
@@ -268,30 +306,13 @@ function scoreboard(){
     teams.map(t=>'<strong class="'+teamClass(t)+'">'+s.scores[t]+'</strong>').join('')
   $('#trump').innerHTML='<small>Козырь</small>'+(s.trump&&(ready||s.deal>1&&!s.by13)?mini(s.trump):'—')
 }
-function tableStack(plays){
-  const stack=$('#streak')
-  // Keep the previous cards in place. Only the newest one lands, even if a
-  // player changes their selection or another poll repeats the same trick.
-  if(stack.childElementCount>plays.length||
-     [...stack.children].some((el,i)=>el.dataset.card!==plays[i].card))stack.replaceChildren()
-  for(const {card,seat} of plays.slice(stack.childElementCount)){
-    const c=document.createElement('canvas')
-    c.width=250;c.height=350
-    c.dataset.card=card
-    c.setAttribute('role','img')
-    c.setAttribute('aria-label',(seat===me?'Ты':players[seat]?.name||'Игрок')+' — '+
-      (card[0]==='T'?'10':card[0])+' '+suitName[card[1]])
-    c.getContext('2d').drawImage(cardFace(card),0,0)
-    stack.append(c)
-  }
-}
 function status(){
   const s=state
   let top='',bottom='',opts='',message=''
-  const turn=s.turn===me
+  const turn=s.turn===me&&mode!=='watch'
   if(!ready){
-    top=s.dealer===me?'Ты раздаёшь':nameOf(s.dealer)+' раздаёт'
-    bottom=s.phase==='choose'?'Первые пять карт':'5 + 4 + 4 · последняя открытая'
+    top=s.dealer===me&&mode!=='watch'?'Ты раздаёшь':nameOf(s.dealer)+' раздаёт'
+    bottom=s.phase==='choose'?'Первые пять карт · '+you(s.holder):s.deal===1?'5 + 4 + 4 · последняя открытая':'Козырь выбран · 5 + 4 + 4'
   }else if(s.phase==='play'){
     top=turn?'Твой ход':'Ходит '+nameOf(s.turn)
     const led=s.table[0]?.card[1]
@@ -302,7 +323,7 @@ function status(){
     if(s.run)bottom+=' · '+callName[s.run.call]
     if(s.bavan!==null)message='Бавян · '+s.tricks[s.bavan]+' из 13'
     else if(s.run)message=callName[s.run.call]+(s.run.call==='tsar'?'':' · осталось '+s.run.left)
-    else if(showOpen&&!s.history.length&&!s.table.length)message=(s.deal===1?'Старшая '+mini(s.up[s.holder]):s.by13?'На тринадцатую':'Козырь')+' · '+you(s.holder)
+    else if(showOpen&&!s.history.length&&!s.table.length)message='Первый ход · '+you(s.holder)
   }else if(s.phase==='trick'){
     top=turn?'Ты забрал взятку':'Взятку забрал '+nameOf(s.turn)
     bottom='Сдача '+s.deal
@@ -312,12 +333,15 @@ function status(){
     bottom='По первым пяти картам'
   }else if(s.phase==='bavan'){
     top='Корт или бавян?';bottom='Решает '+nameOf(s.turn)
-  }else top=s.phase==='round'?'Сдача окончена':'Матч окончен'
+  }else if(s.phase==='round'){
+    top=mode==='watch'?'Победа пары '+(s.result.team?'Б':'А'):s.result.team===me%2?'Вы взяли партию':'Партия за соперниками'
+    bottom='Взятки '+s.tricks[me%2]+' – '+s.tricks[1-me%2]+' · новая сдача'
+  }else top='Матч окончен'
   if(offline)message='Восстанавливаю связь…'
   $('#status').innerHTML=top+'<small>'+bottom+'</small>'
   $('#options').innerHTML=opts+(!opts&&ready?'<small id="count"></small>':'')
   $('#message').innerHTML=ready&&s.table.length&&!offline?'':message
-  tableStack(ready&&!offline&&!packed?s.table:[])
+  if(mode==='watch')$('#message').textContent='Самовар · играют боты'
   timer()
 }
 function timer(){
@@ -332,6 +356,7 @@ function timer(){
 }
 setInterval(timer,300)
 function cards(){
+  if(mode==='watch'){hand.clear();return}
   hand.show(state.hand,{legal:ready&&state.turn===me&&state.phase==='play'?legal(state,me):null,
     selected,trump:state.trump,deal:state.deal,open:showOpen?state.up[me]:null})
 }
@@ -377,7 +402,7 @@ function deal(step,duration){
   for(const p of seq){
     const toss=p.start+110-offset
     if(toss>=0)later(()=>sound('deal',.22),toss)
-    if(p.seat!==me)continue
+    if(p.seat!==me||mode==='watch')continue
     size+=p.n
     if(p.handAt<=offset){received=size;continue}
     const part=s.hand.slice(0,size)
@@ -387,7 +412,7 @@ function deal(step,duration){
       hand.show(part,{deal:s.deal,open:p.reveal?s.up[me]:null,origin:b.width?{x:b.left+b.width/2,y:b.bottom+44}:undefined})
     },p.handAt-offset)
   }
-  if(received)hand.show(s.hand.slice(0,received),{deal:s.deal,open:received===13?s.up[me]:null})
+  if(received&&mode!=='watch')hand.show(s.hand.slice(0,received),{deal:s.deal,open:received===13?s.up[me]:null})
 }
 function display(s,remaining=null){
   const old=state
@@ -404,7 +429,8 @@ function display(s,remaining=null){
     if(animate&&step==='full'&&delay>duration-550)later(()=>reaction(players[s.dealer].avatar,'wave'),delay-duration+550)
   }
   state=s;selected=null;ready=!delay;packed=false
-  showOpen=!!(animate&&step!=='first')
+  canvas.style.visibility=''
+  showOpen=!!(animate&&step==='full')
   scene?.show(s,players,me)
   if(s.table.length&&(!old||step||old.table.at(-1)?.card!==s.table.at(-1).card)){
     const play=s.table.at(-1)
@@ -414,10 +440,10 @@ function display(s,remaining=null){
   if(s.phase==='trick'){
     // Collect before the server advances, so the seventh packet is visible
     // before the result dialog. Late viewers join at the current point.
-    const elapsed=room?Math.max(0,Math.min(trickTime,trickTime-(deadline-Date.now()))):0
+    const elapsed=room||mode==='watch'?Math.max(0,Math.min(trickTime,trickTime-(deadline-Date.now()))):0
     scene?.event('take',{seat:s.turn,elapsed})
     const gatherAt=trickTime*.46-elapsed
-    later(()=>{packed=true;tableStack([]);if(gatherAt>=0)sound('gather',.58);flat()},Math.max(0,gatherAt))
+    later(()=>{packed=true;if(gatherAt>=0)sound('gather',.58);flat()},Math.max(0,gatherAt))
     if(elapsed<trickTime*landing)later(()=>sound('flick',.24),trickTime*landing-elapsed)
   }
   if(s.result){
@@ -431,16 +457,17 @@ function display(s,remaining=null){
   else if(ready)cards()
   else hand.clear()
   function finish(){
-    ready=true;scoreboard();labels();cards();status();promptTurn()
+    ready=true;scoreboard();labels();flat();cards();status();promptTurn()
     if(animate&&s.trump&&s.phase==='play'){
       announce('Козырь — '+suitName[s.trump]+'!',players[s.holder].avatar)
     }else if(old?.phase==='bavan'&&s.bavan!==null){
       announce('Бавян!',players[s.turn].avatar)
     }
     if(showOpen)later(()=>{
-      showOpen=false;labels();cards();status()
+      showOpen=false;labels();flat();cards();status()
     },2000)
-    if(mode!=='practice'||s.phase==='over'||s.phase==='round')return
+    if(mode!=='practice'||s.phase==='over')return
+    if(s.phase==='round'){turnTimer=setTimeout(()=>act({type:'next'}),roundTime);return}
     if(s.phase==='trick'||s.turn!==me){
       turnTimer=setTimeout(()=>act(bot(view(raw,s.turn),s.turn),s.turn),s.phase==='trick'?trickTime:s.phase==='choose'?1550:1220)
     }
@@ -483,6 +510,7 @@ async function fullscreen(automatic=false){
 document.addEventListener('fullscreenchange',updateFull)
 document.addEventListener('webkitfullscreenchange',updateFull)
 function showGame(){
+  if(!state)canvas.style.visibility='hidden'
   game.hidden=false;home.hidden=true;updateFull();inGame(true)
   scene?.pause(false)
 }
@@ -493,13 +521,21 @@ async function practice(){
   await setup()
   if(id!==epoch)return
   const others=ids.filter(i=>i!==profile.avatar)
-  players=[{...profile}]
+  players=[{...profile,gear:gearShop.get()?.gear||[]}]
   for(let i=0;i<3;i++){
     const avatar=others.splice(Math.floor(Math.random()*others.length),1)[0]
     players.push({avatar,name:cast[avatar],bot:true})
   }
   raw=start({dealer:Math.floor(Math.random()*4)})
   display(view(raw,me))
+}
+async function watch(){
+  const id=++epoch
+  mode='watch';state=null;me=0;players=watchPlayers
+  game.classList.add('watching')
+  showGame()
+  await setup()
+  if(id===epoch)showExhibition(exhibitionState())
 }
 function act(action,seat=me){
   if(!ready||!state||sendBusy)return
@@ -515,8 +551,10 @@ function homeScreen(){
   ready=false;sendBusy=false;offline=false;polling=false;me=0;replayCode=''
   lastSpeech=null
   inGame(false)
-  hand.clear();hide();scene?.pause(true);scene?.reset()
-  tableStack([])
+  hand.clear();hide();scene?.pause(true);scene?.reset();$('#flat').hidden=true
+  shown=[];bubbles=[];lastEmote=0;$('#emoteBar').hidden=true
+  game.classList.remove('watching')
+  if(gearShop.get())gearShop.restore()
   for(const t of tags)t.innerHTML=''
   $('#score').innerHTML=$('#trump').innerHTML=$('#options').innerHTML=$('#status').innerHTML=$('#message').innerHTML=''
   game.hidden=true;home.hidden=false
@@ -541,8 +579,9 @@ function sync(data){
   const g=data.game
   const same=state && state.deal===g.deal && state.phase===g.phase && state.history.length===g.history.length &&
     state.table.length===g.table.length && state.turn===g.turn
-  if(same){scene?.show(state,players,me);labels();status();return}
-  display(g,data.delay)
+  if(same){scene?.show(state,players,me);labels();status()}
+  else display(g,data.delay)
+  for(const move of data.emotes||[])emote(move.seat,move.action,move.at)
 }
 function schedule(){
   clearTimeout(pollTimer)
@@ -557,13 +596,25 @@ async function remote(data){
   else sendBusy=true
   const id=epoch
   try{
+    const fast=data.op==='create'&&data.format==='solo'
+    if(fast){
+      hide();mode='online';state=null;showGame()
+      await setup()
+      if(id!==epoch)return
+    }
     const result=await request({code:room?.code,rev:version,...data})
+    const received=Date.now()
     if(id!==epoch)return
     if(data.op==='leave'){homeScreen();return}
     if(!room){
       mode='online'
       history.replaceState(null,'','#'+result.code)
-      if(result.game){showGame();hide();await setup()}
+      if(result.game){
+        showGame();hide();await setup()
+        const elapsed=Date.now()-received
+        result.delay=Math.max(0,result.delay-elapsed)
+        result.remaining=Math.max(0,result.remaining-elapsed)
+      }
       if(id!==epoch)return
     }
     sync(result)
@@ -571,6 +622,7 @@ async function remote(data){
   }catch(e){
     if(id!==epoch)return
     if(data.op==='leave'||e.status===404&&room){homeScreen();toast(e.message);return}
+    if(!room&&mode==='online')homeScreen()
     if(!poll||!offline)toast(e.message)
     if(poll){offline=true;if(state)status()}
   }finally{
@@ -590,6 +642,7 @@ async function copyLink(){
   catch{window.prompt('Скопируй ссылку на комнату',link)}
 }
 document.addEventListener('click',e=>{
+  if(!e.target.closest('#emoteBar,#emoteKey'))$('#emoteBar').hidden=true
   const el=e.target.closest('button[data-op]')
   if(!el)return
   const op=el.dataset.op
@@ -597,7 +650,20 @@ document.addEventListener('click',e=>{
   if(op==='audio'){toggle();if(mode)preloadCast(players);updateAudio();return}
   if(sendBusy)return
   if(op==='full')fullscreen()
-  if(op==='practice'||op==='start'||op==='join')fullscreen(true)
+  if(['practice','start','join','watch','solo'].includes(op))fullscreen(true)
+  if(op==='watch')watch()
+  if(op==='account'||op==='shop')gearShop.open(op)
+  if(op==='solo'||op==='pair')remote({op:'create',name:profile.name,avatar:profile.avatar,format:op})
+  if(op==='code')online('',true)
+  if(op==='emotions'&&mode!=='watch'&&state)$('#emoteBar').hidden=!$('#emoteBar').hidden
+  if(op==='feeling'&&state&&mode!=='watch'){
+    $('#emoteBar').hidden=true
+    const action=el.dataset.gesture
+    if(Date.now()-lastEmote<2400){toast('Подожди пару секунд');return}
+    lastEmote=Date.now()
+    if(room)remote({op:'emotion',action})
+    else emote(me,action,lastEmote)
+  }
   if(op==='profile')edit()
   if(op==='listen'){if(silent()){toggle();updateAudio()}reaction(draft,'wave',true)}
   if(op==='avatar'){
@@ -626,7 +692,7 @@ document.addEventListener('click',e=>{
   if(op==='practice')practice()
   if(op==='exit')room?remote({op:'leave'}):homeScreen()
   if(op==='restart')room?remote({op:'start'}):practice()
-  if(op==='next'||op==='redeal')act({type:op})
+  if(op==='redeal')act({type:op})
   if(op==='play')confirmCard()
   if(op==='stop'||op==='risk')act({type:'bavan',yes:op==='risk'})
   if(op.startsWith('call-'))act({type:'play',card:selected,call:op.slice(5)})
@@ -637,7 +703,13 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='nickname')$('[data-op="save"]').click()
   if(e.key==='Enter'&&e.target.id==='invite')$('[data-op="join"]').click()
 })
+$('#emoteBar').innerHTML=Object.entries(reactions).map(([key,[emoji,label]])=>'<button data-op="feeling" data-gesture="'+key+'">'+emoji+'<span>'+label+'</span></button>').join('')
+for(const [i,b] of [...document.querySelectorAll('#tables .portraits')].entries()){
+  b.innerHTML=([watchPlayers.map(p=>p.avatar),[5,6],[5,2,6]][i]).map(avatar).join('')
+}
+showExhibition(exhibitionState())
 updateUser();updateAudio()
+try{if(localStorage.kortTicket)gearShop.restore()}catch{}
 function checkInvite(){
   const code=location.hash.slice(1).toUpperCase()
   if(!mode&&/^[A-HJ-NP-Z2-9]{8}$/.test(code))online(code)

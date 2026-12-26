@@ -170,11 +170,12 @@ eq(rows(['KS','2H','AD','8D','2D','JS','AH','JC']),[['AD','8D','2D'],['KS','JS']
   eq(r.deck.length,47)
   assert.throws(()=>step(r,{type:'choose',suit:'X'}))
   for (const selected of ['13','H','C','D','S']){
+    if(!r.hands[0].some(c=>c[1]===selected)){assert.throws(()=>step(r,{type:'choose',suit:selected}));continue}
     const u=step(r,{type:'choose',suit:selected})
     eq(u.hands[0].slice(0,5),r.hands[0])
-    eq(u.trump,selected==='13'?u.up[0][1]:selected)
-    eq(u.by13,selected==='13')
-    eq(u.up,u.hands.map(h=>h[12]))
+    eq(u.trump,selected)
+    eq(u.by13,false)
+    eq(u.up,[null,null,null,null])
     eq(u.hands.flat().sort(),[...cards].sort())
   }
 }

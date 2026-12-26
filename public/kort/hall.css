@@ -1,0 +1,114 @@
+/* Tea house lobby */
+#home{--hall:clamp(344px,32vw,448px);padding-top:66px;padding-bottom:20px}
+#home header{z-index:1}
+#home:after{background:linear-gradient(90deg,#100c17 7%,#100c17f7 24%,#100c17bd 33%,#100c1700 61%),linear-gradient(#130d1ac2,transparent 23%,transparent 70%,#120d1abe)}
+#home nav button{white-space:nowrap;padding:10px 13px}
+#home nav span{margin:0}
+#account{color:var(--amber)}
+#account b{color:#fff;font-size:13px;max-width:110px;text-overflow:ellipsis;overflow:hidden}
+#account small{font-size:14px;display:flex;align-items:center;gap:5px}
+#account small:before{content:'';border-radius:50%;background:#dda445;border:2px solid #ffe6a7;box-shadow:inset 0 0 0 1px #87500c;width:10px;height:10px}
+#welcome{width:var(--hall);margin:0 0 0 5vw}
+#welcome h1{font-size:clamp(60px,8.6vh,108px);line-height:1.03}
+#welcome .sub{margin:6px 0 24px;letter-spacing:.2em}
+.titleRow,.shortcuts,.portraits{display:flex;align-items:center;justify-content:space-between}
+.titleRow{margin:0 0 10px;padding:0 2px}
+.titleRow strong{font-size:17px}
+#player{display:flex;margin:0;padding:0;gap:6px;max-width:44%;color:var(--amber);font-size:14px}
+#player span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player .avatar{width:30px;height:30px}
+#player svg{width:14px;height:14px;margin:0;flex:none}
+#tables{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+#tables button{height:clamp(62px,8vh,75px);padding-inline:14px;justify-content:flex-start;text-align:left;gap:12px;background:linear-gradient(115deg,#372931e8,#20171fe6);border:1px solid #e8b97540;backdrop-filter:blur(9px);box-shadow:0 2px 10px #15080942}
+#tables button:hover{border-color:#f1c787ab}
+#tables .tableText{font-size:16px;line-height:1.28}
+#tables small{display:block;font-size:12.5px;color:#dbcbbd;font-weight:400;margin-top:2px;white-space:nowrap}
+#tables b{margin-left:auto;color:var(--amber);font-size:13px}
+#tables [data-op="solo"] b{background:#ffd98a1c;border-radius:8px;padding:7px 12px}
+.portraits{justify-content:center;flex:none;width:76px}
+.portraits .avatar{width:34px;height:34px;background-color:#362524;border:1.5px solid #ecc58a;box-shadow:0 2px 6px #1b0f17ba}
+.portraits .avatar+.avatar{margin-left:-20px}
+.dot{display:inline-block;background:#72eac2;box-shadow:0 0 7px #63e6bf85;width:6px;height:6px;border-radius:50%;margin:0 6px 2px 0}
+#welcome .prime{min-height:50px;margin:0}
+.shortcuts button{font-size:14px;padding:12px 5px;gap:6px;color:#ffeac9}
+.shortcuts svg{width:17px;height:17px}
+#emoteKey{position:absolute;left:var(--px);bottom:calc(var(--bottom) + 70px);pointer-events:auto;z-index:5;border-radius:50%;padding:10px;background:var(--glass);border:var(--glint)}
+#emoteBar{position:absolute;z-index:8;bottom:calc(var(--bottom) + 123px);left:var(--px);padding:7px;background:#160f1afa;border:var(--glint);border-radius:17px;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;pointer-events:auto}
+#emoteBar button{display:grid;gap:4px;font-size:25px;background:#fec97109;border-radius:10px;padding:9px 5px;min-width:64px}
+#emoteBar button span{font-size:11px;color:#f7e1c6}
+#emoteBar button:hover{background:#fea73c30}
+#names .tag strong.gesture{font-size:21px;padding:5px;line-height:1;background:none;text-shadow:0 2px 3px #151018}
+#game.watching #dock{--hand:0px}
+#game.watching #hand,#game.watching #emoteKey{display:none}
+#game.watching .corner{bottom:calc(var(--bottom) + 10px)}
+#game.watching #action{bottom:calc(var(--bottom) + 20px)}
+#game.watching{--hand:0px}
+#content .choose-suit{flex:1;min-height:52px}
+#content .place.bot{color:var(--sub)}
+#content .place.bot small{color:var(--amber)}
+#message.tally{font-size:15px;color:var(--amber)}
+@media(max-aspect-ratio:11/10){
+ #home{padding-top:76px;padding-bottom:max(9px,env(safe-area-inset-bottom));justify-content:flex-start}
+ #home:before{height:51%;background-position:50% 40%}
+ #home:after{background:linear-gradient(0deg,#120e19 47%,#120e19e8 55%,transparent 71%,transparent 86%,#120e19cf)}
+ #welcome{width:min(92vw,430px);margin:auto auto 0}
+ #welcome h1{font-size:clamp(46px,7vh,70px)}
+ #welcome .sub{margin-bottom:clamp(10px,2.2vh,22px)}
+ #tables button{height:clamp(55px,7.6vh,72px)}
+ #emoteKey{bottom:calc(var(--bottom) + var(--hand) + 57px)}
+ #emoteBar{bottom:calc(var(--bottom) + var(--hand) + 55px)}
+}
+@media(max-width:700px){
+ #home header{left:12px;right:12px}
+ #home nav{gap:6px}
+ #home nav button{padding:9px;font-size:13px;gap:5px}
+ #home nav span,#account b{display:none}
+ #home nav svg{width:18px;height:18px}
+ #home .brand{font-size:12px;gap:6px;letter-spacing:.11em}
+ #home .brand img{width:26px}
+ #tables button{padding-inline:11px;gap:9px}
+ .portraits{width:69px}.portraits .avatar{width:32px;height:32px}
+ #tables .tableText{font-size:15px}
+ #tables small{font-size:12px}
+ .shortcuts button{font-size:13px}
+}
+@media(max-width:365px){
+ #home .brand{font-size:0;gap:0}
+ #home nav button{padding:8px}
+ #tables button{gap:6px;padding-inline:8px}
+ .portraits{width:58px}.portraits .avatar{width:29px;height:29px}
+ #tables small,#tables b{font-size:11px}
+ .titleRow strong{font-size:15px}
+ #emoteKey{padding:8px}
+}
+@media(max-height:705px){
+ #welcome .sub{margin:4px 0 10px;font-size:10px}
+ #welcome h1{font-size:46px}
+ #tables{gap:5px;margin-bottom:9px}
+ #tables button{height:54px}
+ #welcome .prime{padding:9px;min-height:43px}
+}
+@media(max-height:550px) and (orientation:landscape){
+ #home{justify-content:center;align-items:flex-start;padding:56px 12px 10px;background-size:cover}
+ #home:before{left:0}
+ #home:after{background:#130b1685}
+ #home header{top:8px;left:14px;right:14px}
+ #home nav button{padding:7px}
+ #welcome{width:min(94vw,850px);margin:0;display:grid;grid-template-columns:1fr 1.15fr;column-gap:24px;align-self:center}
+ #welcome h1{grid-row:1;grid-column:1;align-self:end}
+ #welcome .sub{grid-row:2;grid-column:1;letter-spacing:.09em}
+ #welcome .titleRow{grid-column:2;grid-row:1;margin-top:auto}
+ #welcome #tables{grid-column:2;grid-row:2 / 5}
+ #welcome>.prime{grid-column:1;grid-row:3}
+ #welcome .shortcuts{grid-column:1;grid-row:4;flex-wrap:wrap;justify-content:space-evenly}
+ .shortcuts button{font-size:12px}
+ #tables button{height:50px}
+ .portraits{width:60px}
+ #emoteKey{bottom:calc(var(--bottom) + 110px);padding:8px}
+ #emoteBar{bottom:calc(var(--bottom) + 60px)}
+}
+@media(min-aspect-ratio:11/10) and (min-height:551px){
+ #emoteKey{left:calc(var(--px) + 58px);bottom:var(--bottom)}
+ #emoteBar{bottom:calc(var(--bottom) + 139px)}
+}
+#flat .playedBy{position:absolute;transform:translate(-50%,-50%);font-size:clamp(10px,2.7vw,14px);font-weight:700;text-shadow:0 1px 4px #0c0711;max-width:20vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}

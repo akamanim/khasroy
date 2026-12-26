@@ -1,7 +1,7 @@
 // Server-only room reducer. The HTTP handler supplies an authenticated token
 // digest and the server clock. No seat, clock, game or host is taken from JSON.
 import { start, move, bot, view } from '../../../public/kort/rules.js'
-import { lengths, trickTime } from '../../../public/kort/dealing.js'
+import { lengths, trickTime, roundTime } from '../../../public/kort/dealing.js'
 
 const profiles = new Map([
   [0,'Арсен'],[2,'Ричард'],[3,'Джеймс'],[5,'Данте'],[6,'Кай'],
@@ -10,7 +10,7 @@ const profiles = new Map([
 const seats = [0,1,2,3]
 const available = [2,1,3,0]
 const think = 1250, human = 35000
-const auto = {trick:trickTime, round:7500}
+const auto = {trick:trickTime, round:roundTime}
 const fail = message => { throw new Error(message) }
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296
 const active = room => room.game!==null && room.game.phase!=='over'
@@ -24,33 +24,48 @@ function playerIndex(room, hash) {
   return room.players.findIndex(p=>p && !p.bot && p.hash===hash)
 }
 
-function person(players, hash, options={}) {
+function person(players, hash, options={}, account=null) {
   const free = [...profiles.keys()].filter(id=>!players.some(p=>p?.avatar===id))
   const avatar = free.includes(options.avatar) ? options.avatar : free[0]
   const raw = typeof options.name==='string' ? options.name : ''
   const clean = raw.normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}._’ -]+/gu,' ').replace(/ +/g,' ').trim()
   const short = [...clean].slice(0,14).join('').trim()
   const name = !hash ? profiles.get(avatar) : /[\p{L}\p{N}]/u.test(short) ? short : 'Игрок'
-  return {name,avatar,bot:!hash,hash}
+  return {name,avatar,bot:!hash,hash,...(hash&&account?{accountId:account.id,gear:account.gear}: {})}
 }
 
 function empty() {
   return {players:[null,null,null,null],host:-1,game:null,readyAt:0,deadline:0}
 }
 
-export function createRoom(hash, profile, now) {
+export function createRoom(hash, profile, now, account=null) {
   check(hash,now)
   const room = empty()
-  room.players[0]=person(room.players,hash,profile||{})
+  room.players[0]=person(room.players,hash,profile||{},account)
   room.host=0
+  if(profile?.format==='pair'||profile?.format==='solo'){
+    room.format=profile.format
+    room.players[1]=person(room.players,null,{avatar:5})
+    room.players[3]=person(room.players,null,{avatar:6})
+    if(room.format==='solo'){
+      room.players[2]=person(room.players,null,{avatar:2})
+      return launch(room,now)
+    }
+  }
   return room
 }
 
 // Joining or moving between matches must not disclose the previous occupant's
 // unplayed cards or transfer those cards to a different person.
+function launch(room,now){
+  for(const seat of seats)if(!room.players[seat])room.players[seat]=person(room.players,null)
+  const game=start({dealer:Math.floor(random()*4),random})
+  return timed(room,game,now,lengths.full)
+}
 function lobby(room) {
   if (active(room)) fail('Сейчас идёт матч')
-  return {...empty(),host:room.host,players:room.players.map(p=>p?.bot?null:p)}
+  return {...empty(),host:room.host,players:room.players.map(p=>p?.bot&&!room.format?null:p),
+    ...(room.format?{format:room.format}:{})}
 }
 
 function destination(room, requested) {
@@ -94,19 +109,26 @@ function leave(room, me, now) {
   return next
 }
 
-export function updateRoom(room, hash, body, now) {
+export function updateRoom(room, hash, body, now, account=null) {
   check(hash,now)
   const me=playerIndex(room,hash)
   const op=body?.op
   if (op==='join') {
     if (me>=0) return room
+    if(account&&room.players.some(p=>p?.accountId===account.id))fail('Этот аккаунт уже за столом')
     const next=lobby(room)
     const dest=destination(next,body.seat ?? (next.host===-1?0:undefined))
-    next.players[dest]=person(next.players,hash,body)
+    next.players[dest]=person(next.players,hash,body,account)
     if (next.host===-1) next.host=dest
+    if(next.format==='pair'&&next.players.every(Boolean))return launch(next,now)
     return next
   }
   if (me<0) fail('Сначала войди в комнату')
+  if (op==='emotion') {
+    if(!active(room)||!['wave','laugh','salute','respect','win','facepalm','clap','shrug'].includes(body.action))fail('Эта эмоция недоступна')
+    if(now-(room.emotes?.[me]?.at??-3000)<2400)fail('Подожди пару секунд')
+    return {...room,emotes:{...room.emotes,[me]:{at:now,action:body.action}}}
+  }
   if (op==='poll') {
     if (!active(room) || now<room.deadline) return room
     const {game}=room
@@ -115,7 +137,7 @@ export function updateRoom(room, hash, body, now) {
   }
   if (op==='leave') return leave(room,me,now)
   if (op==='seat') {
-    if (active(room)) fail('Во время матча нельзя сменить место')
+    if (active(room)||room.format) fail('Во время матча нельзя сменить место')
     if (body.seat===me) return room
     if (!seats.includes(body.seat)) fail('Выбери место за столом')
     const next=lobby(room)
@@ -128,9 +150,7 @@ export function updateRoom(room, hash, body, now) {
   if (op==='start') {
     if (me!==room.host) fail('Только хозяин может начать матч')
     const next=lobby(room)
-    for(const seat of seats) if (!next.players[seat]) next.players[seat]=person(next.players,null)
-    const game=start({dealer:Math.floor(random()*4),random})
-    return timed(next,game,now,lengths.full)
+    return launch(next,now)
   }
   if (op==='move') {
     if (!active(room)) fail('Сейчас нет активного матча')
@@ -147,7 +167,10 @@ export function snapshot(room, hash, now) {
   check(hash,now)
   const me=playerIndex(room,hash)
   return {
-    players:room.players.map(p=>p && {name:p.name,avatar:p.avatar,bot:p.bot}),
+    players:room.players.map(p=>p && {name:p.name,avatar:p.avatar,bot:p.bot,...(p.gear?{gear:p.gear}:{})}),
+    ...(room.format?{format:room.format}:{}),
+    ...(room.emotes?{emotes:Object.entries(room.emotes).filter(([,v])=>now-v.at<3100)
+      .map(([seat,v])=>({seat:Number(seat),action:v.action,at:v.at}))}:{}),
     me,host:me>=0 && room.host===me,
     game:me>=0 && room.game ? view(room.game,me) : null,
     remaining:active(room)?Math.max(0,room.deadline-now):0,

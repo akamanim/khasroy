@@ -26,8 +26,8 @@ for(const dealer of players){
   eq(first.seq.length,1)
   eq(full.seq.length,12)
   assert(full.duration>5200)
-  eq([...first.seq,...rest.seq].map(p=>[p.seat,p.n,p.reveal]),
-    full.seq.map(p=>[p.seat,p.n,p.reveal]))
+  eq([...first.seq,...rest.seq].map(p=>[p.seat,p.n]),
+    full.seq.map(p=>[p.seat,p.n]))
   for(const plan of [full,rest]){
     eq(plan.duration,lengths[plan.step])
     const counts=players.map(i=>plan.step==='rest'&&i===order[0]?5:0)
@@ -36,7 +36,7 @@ for(const dealer of players){
       eq(packets.map(p=>p.seat),plan.step==='rest'&&!w?order.slice(1):order)
       for(const p of packets){
         eq(p.n,w===0?5:4)
-        eq(p.reveal,w===2)
+        eq(p.reveal,plan.step==='full'&&w===2)
         assert(p.land>p.handAt&&p.handAt>=p.start)
         counts[p.seat]+=p.n
       }
@@ -155,7 +155,9 @@ eq(choose.game.phase,'choose')
 eq(choose.readyAt,end.deadline+lengths.first)
 const holder=keys[choose.game.holder]
 eq(snapshot(choose,holder,end.deadline).game.hand.length,5)
-const rest=act(choose,holder,{type:'choose',suit:'13'})
+assert.throws(()=>act(choose,holder,{type:'choose',suit:'13'}))
+for(const key of keys.slice(0,4))if(key!==holder)eq(snapshot(choose,key,choose.readyAt).game.hand,[])
+const rest=act(choose,holder,{type:'choose',suit:choose.game.hands[choose.game.holder][0][1]})
 eq(rest.game.phase,'play')
 eq(rest.readyAt,choose.readyAt+lengths.rest)
 eq(rest.game.hand,undefined)
@@ -168,7 +170,7 @@ let now=time
 while(solo.game.phase!=='over') {
   assert(++steps<10000)
   const {game:g,readyAt,deadline}=solo
-  const wait=({trick:3200,round:7500})[g.phase]??(solo.players[g.turn].bot?1250:35000)
+  const wait=({trick:3200,round:2200})[g.phase]??(solo.players[g.turn].bot?1250:35000)
   eq(deadline-readyAt,wait)
   assert.equal(poll(solo,deadline-1),solo)
   if(g.phase==='trick'||g.phase==='round') {

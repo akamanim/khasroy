@@ -1,4 +1,5 @@
 import {previewVoice,stopPreview,resetAudio} from './audio.js'
+import {nextDeal} from './auto-deal.js'
 import {items,styles,packages,bonusState} from './catalog.js'
 import {$,icon,esc,face,colors,portrait,emoji,titles,num,stages,useStage,where} from './art.js'
 import {S,peek,syncBalance,names,toggleVoice,togglePlayers,sign,profile,api,ensure,connect,send,practice,act,talk,toast,noise,mute,init,now,auth} from './session.js'
@@ -46,6 +47,34 @@ function control(action,amount=0){
  return run(()=>act(action,amount))
 }
 let restartTimer
+function scheduleDeal(node,plan){
+ const {game,room}=S
+ // Every redraw replaces this node. A superseded timeout or late response
+ // must not affect a new hand, a different table or the home screen.
+ const current=()=>node.isConnected&&!S.home&&S.game===game&&S.room===room
+ let retryAt=0
+ const count=async()=>{
+  if(!current())return
+  const t=now(),remain=Math.ceil((plan.at-t)/1000)
+  const pause=document.hidden||page==='leave'||(!room&&(sheet.open||chat.open))
+  node.textContent=pause?'Пауза':remain>0?'Раздача через '+remain+' с':retryAt>t?'Соединяемся…':'Раздаём…'
+  if(!busy&&!pause&&t>=Math.max(plan.at+plan.fallback,retryAt)){
+   await run(async()=>{
+    try{await act('deal')}
+    catch(e){
+     if(!current())return
+     retryAt=now()+2300
+     // A second browser may have won the race with the same serial.
+     // Reconcile before retrying instead of reporting a rejected bet.
+     if(room&&e.status===409){await send('poll');return}
+     throw e
+    }
+   })
+  }
+  if(current())restartTimer=setTimeout(count,250)
+ }
+ count()
+}
 function drawButtons(){
  clearTimeout(restartTimer)
  const {game:g,room:r,me}=S
@@ -61,26 +90,14 @@ function drawButtons(){
  }
  const p=g.players[g.turn],mine=g.legal
  const timer='<span class="seconds">'+icon('clock')+'<b id="seconds">'+Math.max(0,Math.ceil((g.deadline-now())/1000 ))+' с</b></span>'
- const broke=r?.buyin&&r.members.find(p=>p.id===me.id)?.stack===0
- const seats=r?.members.filter(x=>x.stack>0||x.bot).length
- const markup=g.phase==='end'?'<div class="result"><b>'+esc(g.result)+'</b>'+(broke?btn('rebuy','Ещё '+num(r.buyin),'gold'):btn('deal',(!r||seats>=2)?'Новая раздача':'К столу','gold'))+'</div>':
+ const plan=nextDeal(S)
+ const markup=g.phase==='end'?'<div class="result"><b>'+esc(g.result)+'</b>'+(plan?.rebuy?btn('rebuy','Ещё '+num(r.buyin),'gold'):plan?.waiting?btn('toRoom','К столу','gold'):'<span class="status" id="nextDeal"></span>')+'</div>':
   mine?'<div class="yourTurn"><i></i>Ваш ход'+timer+'</div>'+btn('fold','Пас','fold')+btn('call',mine.call?'Колл '+num(mine.call):'Чек','call')+
       (mine.canRaise?btn('raise',(g.currentBet?'Повысить':'Ставка')+icon('up'),'gold'):mine.canAllIn&&mine.max>g.currentBet?btn('allin','Олл-ин','gold'):''):
   '<div class="status"><i></i>'+(!g.players.some(x=>x.id===me.id)?'Вы в следующей раздаче · ':'')+'Ходит '+esc(p?.name||'…')+timer+'</div>'
  out.innerHTML=markup
- // Give the other seats one polling cycle plus the reveal and the first
- // winner shot before offering the next hand. Reopening an old result is instant.
- if(r&&g.showdown&&r.members.filter(m=>!m.bot).length>1&&$('deal')&&seats>=2){
-  const next=$('deal'),target=g.endedAt+5500
-  const count=()=>{
-   const remain=Math.ceil((target-now())/1000)
-   next.disabled=remain>0
-   next.textContent='Новая раздача'+(remain>0?' · '+remain:'')
-   if(remain>0)restartTimer=setTimeout(count,200)
-  }
-  count()
- }
- on('deal',()=>r&&seats<2?rooms():control('deal'))
+ if(plan?.at!=null)scheduleDeal($('nextDeal'),plan)
+ on('toRoom',rooms)
  on('rebuy',rebuy)
  on('fold',()=>control('fold'))
  on('call',()=>control(mine.call?'call':'check'))
@@ -548,6 +565,7 @@ function training(){
 }
 function goHome(){
  if(S.room)return leave()
+ clearTimeout(restartTimer)
  dismiss();resetAudio()
  S.home=true
  if(chat.open)chat.close()

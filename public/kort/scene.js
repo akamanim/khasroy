@@ -4,6 +4,7 @@ import {preparePigments} from '../poker/three/pigments.js'
 import {topchan} from './topchan.js'
 import {dealPlan,trickTime} from './dealing.js'
 import {seatRadius as R,pileAt,collect,width as packetWidth,landing} from './tricks.js'
+import {outfit} from './gear.js'
 
 const {sin, cos, PI, min, max, abs}=Math
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
@@ -46,6 +47,59 @@ function grip(hand,x,y,z,pitch,yaw,roll,curl){
   finger.children[0].rotation.x=curl*1.25
  }
 }
+// A gesture is blended from the same resting wrist positions as throwing a
+// card. The left hand always carries its fan along with it, backs facing out.
+function gesture({l,r},fan,action,t){
+ const blend=pulse(t,0,.38,1.78,2.42)
+ const beat=sin(t*15.7),sway=sin(t*10.1)
+ function right(x,y,z,pitch,yaw,roll,curl){
+  const mix=(a,b)=>a+(b-a)*blend
+  grip(r,mix(-.234,x),mix(.086,y),mix(.401,z),mix(.105,pitch),mix(.41,yaw),mix(-.12,roll),mix(.21,curl))
+ }
+ function left(x,y,z){
+  for(const p of [l,fan]){
+   p.position.x+=x*blend
+   p.position.y+=y*blend
+   p.position.z+=z*blend
+  }
+ }
+ switch(action){
+  case 'wave':
+   right(-.469+.064*sway,.656+.019*beat,.222,-1.43+.45*sway,1.22,1.62,.037)
+   break
+  case 'salute':
+   right(-.288,.723,.273,-.57,1.87,1.35,.018)
+   break
+  case 'win':
+   right(-.456,.701+.126*sway,.168,-1.38,.07,.72,1.34)
+   left(.096,.101-.023*sway,0)
+   break
+  case 'laugh':
+   right(-.145,.349+.029*beat,.254,-.27,1.52,1.36,.44)
+   left(.063,.018*beat,0)
+   break
+  case 'respect':
+   right(-.104,.355+.024*sin(PI*t),.262+.027*beat,-.27,1.64,1.53,.094)
+   left(.068,-.012,0)
+   break
+  case 'facepalm':
+   right(-.092+.013*sin(t*9),.654,.411,-1.27,.786,-.58,.083)
+   left(.061,-.029,0)
+   break
+  case 'clap':{
+   // Tap the supporting hand, keeping the cards in its grip.
+   const open=(1+beat)*.5
+   right(.049-.227*open,.22+.036*open,.343,-.816,.12,-1.48,.11)
+   left(-.081+.03*open,.105,.042)
+   break
+  }
+  case 'shrug':
+   right(-.495,.39+.015*sway,.331,-.356,-.159,2.99,.181)
+   left(.22,.227+.016*sway,-.07)
+   break
+  default:right(-.234,.086,.401,.105,.41,-.12,.21)
+ }
+}
 function orbitControls(canvas){
  let yaw=.585,pitch=0,mag=1,framing=0,manual=false
  const pointers=new Map()
@@ -67,7 +121,10 @@ function orbitControls(canvas){
    const wide=asp>1.65, tall=asp<.79, d=5.72
    const overhead=manual||still?0:sweep
    const fov=max(3.99/asp,wide?4.14:4.58)/(mag*(1+shift*.062+overhead*.055))
-   const tilt=(tall?.494:.455)+pitch+(tall?.044:.035)*shift+.21*max(0,cos(yaw*4))**2+overhead*.177
+   // Lift the view smoothly over tall hairstyles / hats on all four axes.
+   // Keep enough headroom for a manual tilt without going past vertical.
+   const axis=curve(cos(yaw*4),-.8,.72)
+   const tilt=(tall?.50:.475)+pitch*(1-.72*axis)+.068*shift+.731*axis+overhead*.177
    const aim=.10,center=tall?.405:wide?.504:.466
    camera.fov=2*Math.atan(fov/(2*d))*180/PI
    camera.aspect=asp
@@ -160,6 +217,79 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  })
  const played=seats3.map(publicCard)
  const exposed=seats3.map(publicCard)
+ // The end facing the owner stays uncovered in all four rotations of a
+ // trick. A jumbo index is printed here, aligned with the viewer. The
+ // opposite end keeps the pip / court illustration from the common deck.
+ const cardRadius=.275
+ const labels=seats3.map((g,i)=>{
+  const art=document.createElement('canvas'),ink=document.createElement('canvas')
+  art.width=250;art.height=350;ink.width=384;ink.height=100
+  function paper(source,transparent=false){
+   const tex=new T.CanvasTexture(source)
+   tex.colorSpace=T.SRGBColorSpace
+   tex.anisotropy=4
+   return new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,alphaTest:.14,transparent,depthWrite:!transparent})
+  }
+  const face=paper(art),text=plane(g,paper(ink,true))
+  // An arm or hat may pass in front of the table when orbiting.
+  text.material.depthTest=false
+  text.renderOrder=30
+  text.visible=false
+  let prev='',name='',orientation=Infinity,inkWidth=0
+  function write(player,own,ally){
+   const value=own?'Ты':player?.name||'Игрок'
+   const next=value+ally
+   if(name===next)return
+   name=next
+   const c=ink.getContext('2d')
+   c.clearRect(0,0,384,100)
+   c.font='bold 67px K,Arial,sans-serif'
+   c.textAlign='center';c.textBaseline='middle'
+   c.lineJoin='round';c.lineWidth=16
+   c.strokeStyle='#0c1320'
+   c.fillStyle=ally?'#b1ffe9':'#ffddad'
+   const chars=Array.from(value)
+   const nick=chars.length>7?chars.slice(0,6).join('')+'…':value
+   inkWidth=min(354,c.measureText(nick).width)/100
+   c.strokeText(nick,192,53,354)
+   c.fillText(nick,192,53,354)
+   text.material.map.needsUpdate=true
+  }
+  function label(code,angle,visible){
+   text.visible=visible
+   const toCam=Math.atan2(camera.position.x,camera.position.z)-g.rotation.y
+   const a=toCam-angle
+   if(prev!==code||abs(a-orientation)>.018){
+    orientation=a;prev=code
+    const src=cardFace(code),c=art.getContext('2d')
+    c.clearRect(0,0,250,350)
+    c.fillStyle='#fffaf1'
+    c.beginPath();c.roundRect(1,1,248,348,14);c.fill()
+    c.strokeStyle='#d1b88a';c.lineWidth=3;c.stroke()
+    c.drawImage(src,54,37,142,276,85,185,80,155)
+    c.save()
+    // Typeset the complete rank (including the tail of Q). Leave room
+    // for the widest "10" to rotate even at the short edge of the paper.
+    c.translate(125,93);c.rotate(-a)
+    c.fillStyle='HD'.includes(code[1])?'#bd1933':'#101824'
+    c.textAlign='center'
+    c.font='bold 123px Georgia,"Times New Roman",serif'
+    c.fillText(code[0]==='T'?'10':code[0],-41,38,86)
+    c.drawImage(src,14,73,46,46,8,-39,76,76)
+    c.restore()
+    face.map.needsUpdate=true
+   }
+   played[i].card.material=face
+   if(!visible)return
+   text.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion)
+   const units=2*camera.position.length()*Math.tan(camera.fov*PI/360)/h
+   const height=clamp(units*18,.118,.177)
+   const outer=.647+height*(.38+.39*inkWidth*abs(sin(toCam))**3)
+   text.position.set(-.34*sin(angle),.035,R-outer)
+   text.scale.set(height*3.84,height,1)
+  }
+  return {write,label,text,face}
+ })
  // Only public trick winners determine the resting piles. The same thirteen
  // groups are reused after a reconnect, seat change, new game or redeal.
  const won=Array.from({length:13},()=>{
@@ -243,7 +373,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   return {...plan,duration:plan.duration-plan.offset,started:performance.now()}
  }
  const upX=i=>i===me?-.346:.341
- const origin=vector(),target=vector(),local=vector(),axisY=vector(0,1,0)
+ const origin=vector(),target=vector(),local=vector()
  function distribute(now){
   for(const p of packets)p.root.visible=false
   for(const half of halves)half.visible=false
@@ -324,7 +454,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   }
   if(me!==mySeat || stateNext.deal!==state?.deal){
    plays.fill(null);emotions.fill(null);hideAt=0;take=null
-   if(stateNext.dealer!==deal?.dealer)deal=null
+   deal=null
   }
   me=mySeat>=0?mySeat:0
   state=stateNext
@@ -344,13 +474,21 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     people[i]=performer(id)
     g.add(people[i].root)
    }
+   const avatar=people[i],gear=players[i]?.gear||[]
+   labels[i].write(players[i],i===me&&!players[i]?.bot,i%2===me%2)
+   const key=gear.join(':')
+   if(avatar.outfit!==key){
+    for(const obj of avatar.attachments||[]){obj.removeFromParent();release(obj)}
+    avatar.attachments=outfit(avatar,gear)
+    avatar.outfit=key
+   }
   }
  }
  function event(kind,data={}){
   const started=performance.now(),i=data.seat
   if(kind==='deal'){
    deal=dealTrack(data)
-   hideAt=deal.step==='first'?0:started+deal.duration+2000
+   hideAt=deal.step==='full'?started+deal.duration+2000:0
    take=null;plays.fill(null);emotions.fill(null)
   }else if(kind==='play'){
    plays[i]={...data,started}
@@ -374,7 +512,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   rig.update({time,dt,focus,action,elapsed,look:looking===3?.8:looking===1?-.8:0,voice:p?.call&&u<1?abs(sin(u*15))*.82:0})
   const distributing=distribution?.dealer===i
   const retract=distribution?0:curve(now,hideAt,hideAt+395)
-  const up=distribution?distribution.open[i]:hideAt>0&&retract<1?state.up?.[i]:null
+  const up=state.deal!==1?null:distribution?distribution.open[i]:hideAt>0&&retract<1?state.up?.[i]:null
   const n=max(0,(distribution?distribution.n[i]:(state.counts?.[i]??0))-(up?1:0))
   const wave=sin(time*1.64+i*2)
   const lift=.013*wave+(focus?.033:0)
@@ -416,6 +554,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   }
   handsShadow[i].position.z=.53+.082*push+.42*leanIn
   holding(i,distributing?0:n,lp,ly,lz)
+  if(!distributing&&!scoop&&u===1&&action!=='idle')gesture(rig,fan[i].pivot,action,elapsed)
   rig.leftIK(body);rig.rightIK(body)
   if(up&&up!==p?.card){
    const v=ease(retract)
@@ -424,19 +563,14 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   else exposed[i].hide()
   const item=state.table?.find(c=>c.seat===i)
   const value=item?.card
+  labels[i].text.visible=false
   if(!value||deal||state.phase==='trick'&&(!motion||motion.t>=landing)){played[i].hide();return}
-  // Stack in trick order, with the corner indices of earlier plays exposed.
+  // Stay on the thrower's side of the centre; only the inner ends overlap.
   const order=max(0,state.table.findIndex(c=>c.seat===i))
-  const base=seats3[me].rotation.y
-  const offset=order-1.5
-  const leanYaw=base+.59+PI
-  const turn=Math.atan2(sin(leanYaw-g.rotation.y),cos(leanYaw-g.rotation.y))
   const scale=.519
-  target.set(offset*.176,0,offset*.066).applyAxisAngle(axisY,leanYaw)
-  g.worldToLocal(target)
-  const endX=target.x,endZ=target.z
+  const endX=0,endZ=R-cardRadius
   let x=endX,y=.012+order*.007,z=endZ,width=scale
-  const endAngle=turn-.104*offset+(order%2?.042:-.018)
+  const endAngle=.058*sin(i*4+state.history.length*.76)
   let pitch=-PI/2,angle=endAngle
   if(motion?.sweep>0){
     const m=motion,winner=seats3[take.seat]
@@ -454,6 +588,8 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     const delta=direction-endAngle
     angle+=.5*Math.atan2(sin(2*delta),cos(2*delta))*align
     played[i].pose(m.flip<.5?value:'back',x,y,z,width,-PI/2,angle)
+    played[i].card.scale.x*=.901+.099*align
+    if(align<.8)labels[i].label(value,endAngle,false)
     if(align>.55&&order>0)played[i].shadow.visible=false
     if(m.flip>0){
      played[i].card.rotation.set(-PI/2,angle,cos(delta)<0?-turnOver:turnOver,'YZX')
@@ -469,6 +605,8 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     angle=.26*(1-gone)+endAngle*gone-.128*sin(PI*gone)
   }
   played[i].pose(u<.34?'back':value,x,y,z,width,pitch,angle,0)
+  played[i].card.scale.x*=1-.099*curve(u,.19,.91)
+  if(u>=.34)labels[i].label(value,endAngle,u>.83)
  }
  function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight
@@ -518,6 +656,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   controls.remove()
   release(scene)
   room.dispose()
+  for(const {face} of labels){face.map.dispose();face.dispose()}
   for(const m of materials.values()){m.map.dispose();m.dispose()}
   renderer.dispose?.()
  }

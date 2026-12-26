@@ -406,7 +406,7 @@ export function actor(avatarIndex=0){
  head.root.position.set(0,.559,.046)
  head.root.scale.setScalar(.92)
  batch(body)
- const right=arm(root,-1,i,fit,tools)
+ arm(root,-1,i,fit,tools)
  arm(root,1,i,fit,tools)
  const shoulder=.296*size,phase=i*2.397+.63
  const tempo=.886+((i*13)%7)*.05
@@ -424,36 +424,32 @@ export function actor(avatarIndex=0){
   const lookDown=smooth(1.6,2.2,t%9.87)*(1-smooth(3.23,4.16,t%9.87))
   const beat=smooth(0,.28,e)*(1-smooth(1.57,2.53,e))
   const bow=smooth(.14,.51,e)*(1-smooth(.78,1.19,e))
-  const wins=action==='win'||action==='laugh',calls=action==='salute',respect=action==='respect'
-  const smile=.16+.073*sin(t*.96)+(wins?.71:respect?.41:calls?.31:0)*beat
-  const talk=voice||((calls||wins)?.27*beat*(.64+.36*sin(e*21)):0)
-  const nod=respect?.21*bow:wins?-.09*beat:calls?-.05*bow:0
+  const laugh=action==='laugh',wins=action==='win',calls=action==='salute',respect=action==='respect'
+  const palm=action==='facepalm',shrug=action==='shrug',wave=action==='wave',clap=action==='clap'
+  const shake=laugh?sin(elapsed*16):0
+  const smile=.16+.073*sin(t*.96)+(laugh||wins?.78:wave||clap?.54:respect?.41:calls?.31:palm?-.21:0)*beat
+  const talk=voice||(laugh?.62*beat*(.8+.2*shake):calls||wins?.27*beat*(.64+.36*sin(e*21)):0)
+  const nod=respect?.23*bow:clap?.092*beat*sin(elapsed*16):palm?.153*beat:
+   laugh?(-.187+.074*shake)*beat:wins?-.09*beat:calls||wave?-.05*bow:shrug?-.16*beat:0
   let pitch=incline+.083*attentive+.013*breath+.011*scan
-  pitch+=respect?.084*bow:wins?-.075*beat:calls?.037*beat:0
-  const yaw=bearing[i]+.06*gaze+.019*cos(t*.59)
-  const lean=side*.027+.017*scan+(wins?.051*beat*side:0)
+  pitch+=respect?.084*bow:laugh?(-.104+.057*shake)*beat:palm?.107*beat:wins?-.075*beat:calls?.037*beat:0
+  const yaw=bearing[i]+.06*gaze+.019*cos(t*.59)+(wave?.096*beat:0)
+  const lean=side*.027+.017*scan+(wins?.051*side:wave?.073:palm?.075:shrug?-.109:0)*beat
   posture.set(mix(posture.x,pitch,lag),mix(posture.y,yaw,lag),mix(posture.z,lean,lag))
   body.rotation.set(posture.x,posture.y,posture.z,'YXZ')
   body.scale.y=height
-  body.position.set(-.161*sin(posture.z),.16*(height*cos(posture.x)*cos(posture.z)-1)+.0035*breath,.005+.16*sin(posture.x))
+  body.position.set(-.161*sin(posture.z),.16*(height*cos(posture.x)*cos(posture.z)-1)+.0035*breath+
+    (shrug?.059:laugh?.018*shake:wins?.036:0)*beat,.005+.16*sin(posture.x))
   body.updateMatrix()
-  const pan=.17*gaze+.085*sin(phase+t*.51)+.074*side*beat*(wins?1:0)
-  const tilt=.018*side+.032*sin(t*.59)+.07*side*bow*(calls?1:0)
+  const pan=.17*gaze+.085*sin(phase+t*.51)+(palm?.118*sin(e*9):shrug?.261*sin(e*5):wins?.074*side:0)*beat
+  const tilt=.018*side+.032*sin(t*.59)+(shrug?.23:wave?.13:calls?.07*side:0)*bow
   const lift=.061+.073*attentive+.13*lookDown+.024*sin(t*.93)+nod
   angle.set(mix(angle.x,lift-posture.x*.86,fast),mix(angle.y,pan-posture.y*.61,lag),mix(angle.z,tilt-posture.z*.62,lag))
   head.root.rotation.set(angle.x,angle.y,angle.z,'YXZ')
-  if(action==='win'||action==='laugh'){
-   const throwUp=beat*(.21+.064*sin(e*8))
-   right.position.set(-.298,.101+throwUp,.413-.051*beat)
-   right.rotation.set(-.92*beat,.45,-side*.57*beat,'YXZ')
-  }else if(['respect','salute'].includes(action)){
-   right.position.set(-.256+.105*bow,.098+.114*bow,.426+.076*bow)
-   right.rotation.set(-.24*bow,.48,-.21*bow,'YXZ')
-  }
-  const blink=smooth(0,.68,1-abs((t%(3.7+.08*i))-.52)/.119)
+  const blink=max(smooth(0,.68,1-abs((t%(3.7+.08*i))-.52)/.119),palm?.97*beat:laugh?.58*beat:0)
   mood.smile=mix(mood.smile,smile,fast)
-  mood.frown=mix(mood.frown,.096*attentive,lag)
-  mood.surprise=mix(mood.surprise,(wins?.35:calls?.25:0)*beat,fast)
+  mood.frown=mix(mood.frown,.096*attentive+(palm?.8:shrug?.28:0)*beat,lag)
+  mood.surprise=mix(mood.surprise,(wins?.35:shrug?.92:calls||wave?.31:0)*beat,fast)
   mood.talk=mix(mood.talk,talk,fast)
   head.animate({time,blink,lookX:pan*1.85+.085*sin(t*1.21),lookY:-.138-.22*lookDown-.092*attentive,...mood})
  }
