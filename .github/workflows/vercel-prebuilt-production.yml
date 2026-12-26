@@ -1,7 +1,8 @@
 name: Vercel Prebuilt Production Deploy
 
 on:
-  workflow_dispatch:
+  push:
+    branches: ["release/kort-teahouse-ed4241585877"]
 
 concurrency:
   group: vercel-prebuilt-production
@@ -12,12 +13,15 @@ permissions:
 
 jobs:
   deploy:
+    if: github.event.created && github.actor == 'akamanim' && github.repository == 'akamanim/khasroy'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN || secrets.VERSEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ed42415858770659af155d9e5b681ccedcc9823d
 
       - uses: actions/setup-node@v4
         with:
