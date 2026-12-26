@@ -1,0 +1,63 @@
+<!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#141928"><link rel="icon" href="data:,"><title>NORDRIFT — Северный перевал · Хасрой</title><link rel="stylesheet" href="/nordrift/style.css"></head>
+<body>
+<canvas id="stage"></canvas><div id="shade"></div>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v3m6 3 2-2m-8 4v4l2 1"/></symbol>
+<symbol id="film" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="3.8"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM16 10l5 5m0-5-5 5"/></symbol>
+<symbol id="volume" viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM15 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+<symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h4m5 0h9M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="9.5" cy="6" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="8.5" cy="18" r="2.2"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8.5 5v14m7-14v14" stroke-width="3.8"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+<symbol id="retry" viewBox="0 0 24 24"><path d="M2 4v6h6m-6 0a10 10 0 1 1 2 8"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" stroke-width="3"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3h16v12H4"/><path fill="currentColor" stroke="none" d="M4 3h4v4H4zm8 0h4v4h-4zM8 7h4v4H8zm8 0h4v4h-4zM4 11h4v4H4zm8 0h4v4h-4z"/></symbol>
+</defs></svg>
+<div id="hud">
+<header>
+<div class="brand"><span class="mark"><i></i><i></i><i></i></span>NORDRIFT</div>
+<div class="place"><svg><use href="#pin"/></svg>Северный перевал</div>
+</header>
+<div id="timer"><div><svg><use href="#clock"/></svg><span id="time">00:00.00</span></div>
+<div class="distance"><span id="distance">0,00</span><em>/</em>3,20 КМ</div>
+</div>
+<nav>
+<button id="camera" title="Смена камеры (C)" aria-label="Смена камеры"><svg><use href="#film"/></svg></button>
+<button id="audio" title="Звук (M)" aria-label="Звук"><svg><use href="#mute"/></svg></button>
+<button id="settings" title="Настройки" aria-label="Настройки"><svg><use href="#tune"/></svg></button>
+<button id="pauseBtn" title="Пауза (Esc)" aria-label="Пауза"><svg><use href="#pause"/></svg></button>
+</nav>
+<div id="map"><canvas width="500" height="500"></canvas></div>
+<div id="dial">
+<canvas width="600" height="600"></canvas>
+<div class="readout"><div id="speed">000</div><div id="units">КМ/Ч</div><div id="gear">1</div></div>
+</div>
+<div id="tips"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Езда</div>
+<div><kbd>Пробел</kbd>Ручник</div><div><kbd>R</kbd>На трассу</div><div><kbd>C</kbd>Камера</div></div>
+<div id="notice"></div>
+<div id="touch">
+<div><button data-key="left" aria-label="Влево"><svg><use href="#arrow"/></svg></button><button data-key="right" aria-label="Вправо"><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button></div>
+<div class="pedals"><button data-key="hand">РУЧНИК</button><button data-key="back">ТОРМОЗ</button><button data-key="go">ГАЗ</button></div>
+<button id="reset" aria-label="На трассу"><svg><use href="#retry"/></svg></button>
+</div>
+</div>
+<div id="overlay" hidden>
+<section>
+<button id="closeBtn" title="Закрыть" aria-label="Закрыть"><svg><use href="#close"/></svg></button>
+<small><span class="mark"><i></i><i></i><i></i></span> СЕВЕРНЫЙ ПЕРЕВАЛ</small>
+<h1 id="title">Пауза</h1>
+<div id="results"></div>
+<div id="setup">
+<label>Сцепление шин<output></output><input id="grip" type="range" min="55" max="140" step="5" value="100"></label>
+<label>Помощь в заносе<output></output><input id="assist" type="range" min="0" max="100" step="1" value="72"></label>
+<label>Чувствительность руля<output></output><input id="sensitivity" type="range" min="50" max="150" step="5" value="100"></label>
+<button id="defaults">Сбросить настройки</button>
+</div>
+<div id="instructions">Разгоняйтесь на прямых и тормозите перед поворотом. Для заноса коротко нажмите ручник и поверните руль в сторону скольжения задних колёс.<p>Удерживайте тормоз после остановки, чтобы включить задний ход.</p></div>
+<button class="action" id="resume">Продолжить</button>
+<button class="action" id="tuning">Настройки</button>
+<button class="action" id="restart">Начать заново</button>
+</section></div>
+<script type="module" src="/nordrift/main.js"></script>
+</body></html>
