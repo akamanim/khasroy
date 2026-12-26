@@ -1,5 +1,5 @@
-import {start,view,move,bot} from './rules.js'
-import {lengths,trickTime,roundTime} from './dealing.js'
+import {start,view,move,bot} from './rules.js?v=kort-26c'
+import {lengths,trickTime,roundTime} from './dealing.js?v=kort-26c'
 
 // One running exhibition for this lobby. It continues while the viewer
 // browses the shop or joins another table. Only public cards leave here.

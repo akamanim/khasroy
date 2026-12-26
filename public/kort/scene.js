@@ -2,9 +2,9 @@ import * as T from '../poker/three/three.js'
 import {actor, child, sleeves, seated} from './actors.js'
 import {preparePigments} from '../poker/three/pigments.js'
 import {topchan} from './topchan.js'
-import {dealPlan,trickTime} from './dealing.js'
-import {seatRadius as R,pileAt,collect,width as packetWidth,landing,playWidth} from './tricks.js?v=kort-26b'
-import {outfit} from './gear.js'
+import {dealPlan,trickTime} from './dealing.js?v=kort-26c'
+import {seatRadius as R,pileAt,collect,width as packetWidth,landing,playWidth} from './tricks.js?v=kort-26c'
+import {outfit} from './gear.js?v=kort-26c'
 
 const {sin, cos, PI, min, max, abs}=Math
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
@@ -100,8 +100,98 @@ function gesture({l,r},fan,action,t){
   default:right(-.234,.086,.401,.105,.41,-.12,.21)
  }
 }
+// A single dynamic mesh keeps the 52 flexing backs to one draw call.
+// All coordinates are in the dealer's seat space. The same clock drives
+// both thumbs, the two cascades and the server's first packet.
+function riffleDeck(group,back){
+ const segments=10, count=52, vertices=count*(segments+1)*2
+ const geom=new T.BufferGeometry()
+ const pos=new T.BufferAttribute(new Float32Array(vertices*3),3)
+ const normal=new T.BufferAttribute(new Float32Array(vertices*3),3)
+ const uv=new T.BufferAttribute(new Float32Array(vertices*2),2),indices=[]
+ for(let k=0,v=0;k<count;k++)for(let j=0;j<=segments;j++,v+=2){
+  uv.setXY(v,0,j/segments);uv.setXY(v+1,1,j/segments)
+  normal.setXYZ(v,0,1,0);normal.setXYZ(v+1,0,1,0)
+  if(j)indices.push(v-2,v-1,v,v-1,v+1,v)
+ }
+ geom.setIndex(indices)
+ geom.setAttribute('position',pos.setUsage(T.DynamicDrawUsage))
+ geom.setAttribute('normal',normal)
+ geom.setAttribute('uv',uv)
+ const mesh=new T.Mesh(geom,back)
+ mesh.frustumCulled=false
+ group.add(mesh)
+
+ function pose(t){
+  const split=curve(t,.04,.226),join=curve(t,.548,.745)
+  const work=pulse(t,0,.25,.76,1),turn=pulse(t,.063,.227,.877,1)
+  const place=curve(t,.178,.344),square=curve(t,.841,.959)
+  const load=curve(t,.195,.336),arch=curve(t,.59,.718)
+  const release=curve(t,.692,.886)
+  const lift=sin(PI*split),settle=sin(PI*square)
+  const width=.14+.053*work,length=width*1.4
+  const y=.16-.081*work+.057*lift+.041*arch*(1-release)-.018*settle
+  const z=.482+.294*work
+  mesh.position.set(.04*(1-work),y,z)
+  mesh.rotation.y=(1-turn)*PI/2
+  const span=(.196*split-.105*place)*(1-join)
+  const depth=.00104+.00057*work
+  for(let k=0,v=0;k<count;k++){
+   // Split top from bottom. Alternate the two thumbs from bottom to top,
+   // leaving every released card in its own final layer.
+   const sign=k%2?1:-1, half=k>>1
+   const h=half+(sign>0?26:0)
+   const spring=curve(t,.322+k*.00387,.371+k*.00387)
+   const fall=curve(t,.696+k*.00242,.758+k*.00242)
+   const angle=1.375*load*(1-spring)
+   const bridge=1.24*arch*(1-fall)
+   const level=(h+(k-h)*split)*depth+.046*lift*sign
+   const scatter=work*(1-square)
+   const x=sign*(span+.008*sin(k*4.31)*scatter)
+   const dz=.046*sign*sin(PI*split)+(.012*sin(k*3.73)+.023*sign*(1-place))*scatter
+   // Integrate the tangent of each strip along an arc. The stock keeps
+   // its length while the inner corners bend and snap past one another.
+   for(let j=0;j<=segments;j++){
+    const u=j/segments,q=u-.5
+    const a=angle*u,b=2*bridge*q
+    const longitudinal=angle>.0001?length*(.5-sin(a)/angle):
+      bridge>.0001?-length*sin(b)/(2*bridge):-q*length
+    const bend=angle>.0001?length*(1-cos(a))/angle:
+      bridge>.0001?length*(cos(b)-cos(bridge))/(2*bridge):0
+    const px=x+sign*longitudinal,py=level+bend
+    pos.setXYZ(v++,px,py,dz-width*.5)
+    pos.setXYZ(v++,px,py,dz+width*.5)
+   }
+  }
+  pos.needsUpdate=true
+  const curl=.47+.43*load*(1-curve(t,.33,.57))+.27*arch*(1-release)
+  const press=.017*sin(PI*curve(t,.33,.57))+.012*settle
+  const separation=.137+span+.03*turn-.024*join*(1-square)
+  return {work,y,z,curl,press,separation,lift,load:load*(1-curve(t,.33,.57)),arch:arch*(1-release)}
+ }
+ return {mesh,pose}
+}
+
+function shufflePose(rig,m){
+ const {work,y,z,curl,press,separation,lift,load,arch}=m
+ const {body,head,l,r}=rig
+ body.rotation.x+=work*.235
+ body.position.z+=work*.074
+ body.updateMatrix()
+ head.rotation.x+=work*.076
+ for(const hand of [l,r]){
+  const s=hand===l?1:-1
+  grip(hand,s*separation+.0185*(1-work),y+.028-(1-work)*s*.04+.045*lift*s+.04*load+.019*arch-press,
+   z-.081-.022*work+.046*s*lift,
+   -.026+.058*work-.13*load+.17*arch,
+   -s*(.52+.105*work)-.085*(1-work),
+   s*(.645+.16*work+.245*load-.28*arch)+.265*(1-work),
+   curl+(1-work)*(s*.19+.10))
+ }
+}
+
 export function orbitControls(canvas){
- const home=.69,elevation=.99
+ const home=.765,elevation=.57
  let yaw=home,tilt=elevation,mag=1,dragging=false,pinching=false
  const pointers=new Map()
  function dist(){
@@ -109,13 +199,13 @@ export function orbitControls(canvas){
   return b?Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY):0
  }
  const controls={
-  orbit(a,b=0){yaw+=a;tilt=clamp(tilt+b,.955,1.34)},
+  orbit(a,b=0){yaw+=a;tilt=clamp(tilt+b,.11,1.515)},
   zoom(f){mag=clamp(mag*f,.81,1.5)},
   reset(){pointers.clear();dragging=pinching=false;yaw=home;tilt=elevation;mag=1},
   placement(camera,w,h){
-   // Only deliberate input changes the view. Keep the sight line above
-   // the closest player's hat, even when directly behind a seat.
-   const asp=w/h,wide=asp>1.65,tall=asp<.79,d=6.48
+   // Yaw and elevation are independent. Keep the chosen orbit across
+   // tricks, even when the player looks over a shoulder at table level.
+   const asp=w/h,wide=asp>1.65,tall=asp<.79,d=5.85
    const fov=max(3.92/asp,wide?4.36:4.68)/mag
    const aim=.10,center=tall?.405:wide?.45:.424
    camera.fov=2*Math.atan(fov/(2*d))*180/PI
@@ -125,6 +215,9 @@ export function orbitControls(canvas){
    camera.setViewOffset(w,h,0,(.5-center)*h,w,h)
    camera.updateProjectionMatrix()
    camera.updateMatrixWorld()
+   // Keep the chosen view, even if a hat hides the trick. The seat tags
+   // can show the public indices until the table is in clear view again.
+   return tilt<.36 || tilt<.89 && abs(sin(yaw*2))<.74
   },
   remove(){for(const k in events)canvas.removeEventListener(k,events[k]);canvas.style.touchAction=oldTouch}
  }
@@ -154,10 +247,10 @@ export function orbitControls(canvas){
    const distance=Math.hypot(dx,dy)
    const dead=e.pointerType==='mouse'?3:8
    if(!dragging&&distance<=dead)return
-   const scale=clamp(1.56/canvas.clientWidth,.0024,.004)*(dragging?1:1-dead/distance)
+   const scale=clamp(2.15/canvas.clientWidth,.0035,.006)*(dragging?1:1-dead/distance)
    dragging=true
    pointers.set(e.pointerId,e)
-   controls.orbit(dx*scale,dy*scale*.72)
+   controls.orbit(dx*scale,dy*scale)
   },
   pointerup:done,pointercancel:done,lostpointercapture:done,
   wheel(e){e.preventDefault();controls.zoom(Math.exp(-e.deltaY*.001))},
@@ -186,7 +279,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  const materials=new Map()
  function material(code){
   if(!materials.has(code)){
-   const tex=new T.CanvasTexture(cardFace(code))
+   const tex=new T.CanvasTexture(cardFace(code,true))
    tex.colorSpace=T.SRGBColorSpace
    tex.anisotropy=4
    materials.set(code,new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,alphaTest:.49}))
@@ -227,22 +320,20 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  const exposed=seats3.map(publicCard)
  // Offset each card to the same side of its radial line so the four
  // footprints interlock with a gap. Keep space for the piles at radius .706.
- const cardRadius=.373,offset=.133
- const labels=seats3.map((g,i)=>{
-  const art=document.createElement('canvas'),ink=document.createElement('canvas')
-  art.width=250;art.height=350;ink.width=384;ink.height=100
-  function paper(source,transparent=false){
-   const tex=new T.CanvasTexture(source)
-   tex.colorSpace=T.SRGBColorSpace
-   tex.anisotropy=4
-   return new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,alphaTest:.14,transparent,depthWrite:!transparent})
-  }
-  const face=paper(art),text=plane(g,paper(ink,true))
+ const cardRadius=.34,offset=.154
+ // The deck artwork stays attached to the mesh through flight, landing and
+ // collection. Only the player's name faces the camera.
+ const labels=seats3.map(g=>{
+  const ink=document.createElement('canvas')
+  ink.width=384;ink.height=100
+  const tex=new T.CanvasTexture(ink)
+  tex.colorSpace=T.SRGBColorSpace
+  const text=plane(g,new T.MeshBasicMaterial({map:tex,side:T.DoubleSide,alphaTest:.14,transparent:true,depthWrite:false}))
   // An arm or hat may pass in front of the table when orbiting.
   text.material.depthTest=false
   text.renderOrder=30
   text.visible=false
-  let prev='',name='',orientation=Infinity,inkWidth=0
+  let name='',inkWidth=0
   function write(player,own,ally){
    const value=own?'Ты':player?.name||'Игрок'
    const next=value+ally
@@ -262,29 +353,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    c.fillText(nick,192,53,354)
    text.material.map.needsUpdate=true
   }
-  function label(code,angle,visible){
-   text.visible=visible
+  function label(){
+   text.visible=true
    const toCam=Math.atan2(camera.position.x,camera.position.z)-g.rotation.y
-   const a=toCam-angle
-   if(prev!==code||abs(a-orientation)>.018){
-    orientation=a;prev=code
-    const src=cardFace(code),c=art.getContext('2d')
-    c.clearRect(0,0,250,350)
-    c.fillStyle='#fffaf1'
-    c.beginPath();c.roundRect(1,1,248,348,14);c.fill()
-    c.strokeStyle='#d1b88a';c.lineWidth=3;c.stroke()
-    c.save()
-    c.translate(125,175);c.rotate(-a)
-    c.fillStyle='HD'.includes(code[1])?'#bd1933':'#101824'
-    c.textAlign='center'
-    c.font='bold 146px Georgia,"Times New Roman",serif'
-    c.fillText(code[0]==='T'?'10':code[0],-47,43,105)
-    c.drawImage(src,12,71,50,50,11,-49,90,90)
-    c.restore()
-    face.map.needsUpdate=true
-   }
-   played[i].card.material=face
-   if(!visible)return
    text.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion)
    const units=2*camera.position.length()*Math.tan(camera.fov*PI/360)/h
    const height=clamp(units*18,.118,.177)
@@ -292,7 +363,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    text.position.set(offset,.035,R-outer)
    text.scale.set(height*3.84,height,1)
   }
-  return {write,label,text,face}
+  return {write,label,text}
  })
  // Only public trick winners determine the resting piles. The same thirteen
  // groups are reused after a reconnect, seat change, new game or redeal.
@@ -364,8 +435,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    return p
   })
  }
- const halves=[child(scene),child(scene)]
- const pack=halves.map(g=>layer(g,7))
+ const riffle=riffleDeck(scene,back)
+ const stack=child(scene,.04,.16,.482)
+ const pack=layer(stack,14)
+ for(const [k,item] of pack.entries())item.position.set(0,k*.004,0)
  const packets=Array.from({length:16},()=>{
   const root=child(scene)
   return {root,cards:layer(root,5)}
@@ -380,7 +453,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  const origin=vector(),target=vector(),local=vector()
  function distribute(now){
   for(const p of packets)p.root.visible=false
-  for(const half of halves)half.visible=false
+  stack.visible=riffle.mesh.visible=false
   if(deal&&now-deal.started>=deal.duration)deal=null
   const holdingDeck=!deal&&state.phase==='choose'
   if(!deal&&!holdingDeck)return
@@ -391,7 +464,11 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const parent=seats3[dealer]
   const n=arr4(i=>step==='rest'&&holder===i?5:0)
   const open=arr4(()=>null)
-  const t=elapsed/shuffle,cut=pulse(t,0,.21,.49,.88)
+  if(step!=='rest'&&elapsed<shuffle){
+   if(riffle.mesh.parent!==parent)parent.add(riffle.mesh)
+   riffle.mesh.visible=true
+   return {n,open,dealer,riffle:riffle.pose(elapsed/shuffle)}
+  }
   // One hand motion per actual packet. No phantom throws in the breaks.
   let reach=0,left=step==='rest'?47:52
   for(const p of seq){
@@ -399,18 +476,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    left-=p.n
    reach=pulse(elapsed-p.start,0,126,176,465)
   }
-  const offset=step==='rest'?0:cut
-  const a=.039+offset*.104
-  const b=.16+.025*sin(t*15)*offset
-  for(const [j,half] of halves.entries()){
-   const s=j*2-1
-   half.visible=true
-   half.position.set((j?.057:-.014)+s*offset*.10,b+.025*j,.482+s*.038*offset)
-   half.rotation.set(.12*offset,-s*offset*.2,-s*offset*.35)
-   const remain=Math.ceil(14*left/52)
-   for(const [k,item] of pack[j].entries())item.visible=(k*2+j)<remain
-   if(half.parent!==parent)parent.add(half)
-  }
+  if(stack.parent!==parent)parent.add(stack)
+  stack.visible=left>0
+  for(const [k,item] of pack.entries())item.visible=k<Math.ceil(14*left/52)
   for(const [j,p] of seq.entries()){
    if(elapsed<p.start)continue
    const u=clamp((elapsed-p.start)/flight)
@@ -449,7 +517,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     c.rotation.set(-PI/2+pitch,k*.047*sin(PI*u),0)
    }
   }
-  return {n,open,dealer,a,b,reach}
+  return {n,open,dealer,reach}
  }
  function show(stateNext,players=[],mySeat=0){
   if(!stateNext)return
@@ -529,8 +597,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const ly=.176+lift-.036*lean+.074*tuck
   const lz=.392+.015*wave+.041*lean+.172*leanIn-.116*tuck
   const{l,r,body}=rig
-  if(distributing){
-   const {a,b,reach}=distribution
+  if(distributing&&distribution.riffle)shufflePose(rig,distribution.riffle)
+  else if(distributing){
+   const {reach}=distribution,a=.039,b=.16
    grip(l,.116+a,b-.012,.401,0,-.61,.91,.76)
    grip(r,-.08-a-.043*reach,b+.068+reach*.033,.402+.17*reach,-.05,.44,-.38,.38)
   }else{
@@ -556,7 +625,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     grip(r,-.234+.216*lean+.078*push,.086+.147*lean+.059*push,.401-.033*lean+.247*push,.105-.23*lean,.41+.28*lean,-.12-.61*lean,.21+.38*lean)
    }
   }
-  handsShadow[i].position.z=.53+.082*push+.42*leanIn
+  handsShadow[i].position.z=distributing&&distribution.riffle?distribution.riffle.z:.53+.082*push+.42*leanIn
   holding(i,distributing?0:n,lp,ly,lz)
   if(!distributing&&!scoop&&u===1&&action!=='idle')gesture(rig,fan[i].pivot,action,elapsed)
   rig.leftIK(body);rig.rightIK(body)
@@ -591,8 +660,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     const delta=direction-endAngle
     angle+=.5*Math.atan2(sin(2*delta),cos(2*delta))*align
     played[i].pose(m.flip<.5?value:'back',x,y,z,width,-PI/2,angle)
-    played[i].card.scale.y*=.89+.11*align
-    if(align<.8)labels[i].label(value,endAngle,false)
+    played[i].card.scale.y*=.94+.06*align
     if(align>.55&&order>0)played[i].shadow.visible=false
     if(m.flip>0){
      played[i].card.rotation.set(-PI/2,angle,cos(delta)<0?-turnOver:turnOver,'YZX')
@@ -608,8 +676,8 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     angle=.26*(1-gone)+endAngle*gone-.128*sin(PI*gone)
   }
   played[i].pose(u<.34?'back':value,x,y,z,width,pitch,angle,0)
-  played[i].card.scale.y*=1-.11*curve(u,.19,.91)
-  if(u>=.34)labels[i].label(value,endAngle,u>.83)
+  played[i].card.scale.y*=1-.06*curve(u,.19,.91)
+  if(u>.83)labels[i].label()
  }
  function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight
@@ -632,16 +700,18 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    motion=collect(clamp((now-take.started)/trickTime),take.slot)
    won[state.history.length].visible=motion.t>=landing
   }
-  controls.placement(camera,w,h)
+  const obscured=controls.placement(camera,w,h)
   room.update(camera,time)
   const distribution=distribute(now)
   for(const i of seats){
    pose(i,now,dt,distribution)
+   const index=obscured&&labels[i].text.visible
+   if(index)labels[i].text.visible=false
    // Screen labels sit below near shoulders and above far heads.
    const g=seats3[i],near=(g.position.x*camera.position.x+g.position.z*camera.position.z)/(R*Math.hypot(camera.position.x,camera.position.z))
    const front=curve(near,.23,.62)
    local.set(0,1.078-1.056*front,.02-.15*front).applyMatrix4(g.matrixWorld).project(camera)
-   anchor(i,(local.x*.5+.5)*w,(.5-local.y*.5)*h,abs(local.x)<1.11&&abs(local.y)<1.16&&local.z<1)
+   anchor(i,(local.x*.5+.5)*w,(.5-local.y*.5)*h,abs(local.x)<1.11&&abs(local.y)<1.16&&local.z<1,index)
   }
   renderer.render(scene,camera)
  }
@@ -656,7 +726,6 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   controls.remove()
   release(scene)
   room.dispose()
-  for(const {face} of labels){face.map.dispose();face.dispose()}
   for(const m of materials.values()){m.map.dispose();m.dispose()}
   renderer.dispose?.()
  }

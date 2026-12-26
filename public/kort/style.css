@@ -116,7 +116,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
 /* The game surface extends under the controls, including the device safe areas. */
 #game{
   --bottom:max(env(safe-area-inset-bottom),8px);--top:max(env(safe-area-inset-top),12px);
-  --hand:clamp(150px,min(26dvh,45vw),320px);--glass:linear-gradient(120deg,#141321ee,#111626df);
+  --hand:clamp(158px,30dvh,348px);--glass:linear-gradient(120deg,#141321ee,#111626df);
   --glint:1px solid #f4d69a60;
   position:fixed;inset:0;isolation:isolate;overscroll-behavior:none;background:#201316;
 }
@@ -146,6 +146,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
 .tag.active{border-color:#ffcd73;box-shadow:0 0 12px #ffcb526b}
 .tag.active:before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:#ffde8c;box-shadow:0 0 6px #ffce78}
 .tag em{color:var(--amber);font-style:normal;font-size:.88em}
+#flat[hidden]~#names .tag:not(.show-index) .mini{display:none}
 .tag .mini{padding:1px 3px;font-size:13px}
 .tag .avatar{width:36px;height:36px}
 .tag>span:not(.mini){max-width:clamp(45px,15vw,112px);overflow:hidden;text-overflow:ellipsis}
@@ -172,7 +173,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
 #timer div{transform-origin:left;transform:scaleX(0);height:100%;background:#ffcc78}
 .place{overflow-wrap:anywhere}
 #game.minimal #bar .audio,#game.minimal .corner{display:none}
-#game.minimal .tag:not(.active):not(:has(strong)){opacity:0}
+#game.minimal .tag:not(.active):not(.show-index):not(:has(strong)){opacity:0}
 #game.minimal .full{margin-left:auto}
 @media(max-width:650px){
  #game{--top:max(15px,env(safe-area-inset-top))}

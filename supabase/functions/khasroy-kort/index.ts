@@ -1,4 +1,4 @@
-import { createRoom, updateRoom, snapshot } from './room.js'
+import { createRoom, updateRoom, snapshot, validRevision, stampRevision } from './room.js'
 import { accountFor,walletOps } from './account.js'
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -68,13 +68,15 @@ Deno.serve(async (req: Request) => {
       if(!row||Date.parse(row.expires_at)<Date.now()) return fail('Комната закрыта. Проверь код или создай новую',404)
       const {state,rev}=row
       const now=Date.now()
-      if(['move','start','seat'].includes(body.op) && body.rev!==rev && !(Number.isInteger(body.rev)&&body.rev>=state.playRevision&&body.rev<rev)) return fail('Стол уже изменился. Повтори действие',409)
-      const expired = state.game && state.deadline && now>=state.deadline && body.op==='move'
+      if(!validRevision(state,rev,body)) return fail('Стол уже изменился. Повтори действие',409)
+      const expired = state.game && state.deadline && now>=state.deadline && body.op==='move' &&
+        (body.action?.type!=='play' || !state.game.table.length ||
+          state.players[state.game.turn]?.hash===hash || state.game.phase!=='play')
       let next
       try {next=updateRoom(state,hash,expired ? {op:'poll'} : body,now,account)}
       catch(e){return fail(e instanceof Error && /[а-яё]/i.test(e.message)?e.message:'Недоступное действие',400)}
       if(next===state) return reply({code,rev,...snapshot(state,hash,now)})
-      next.playRevision=body.op==='emotion'?(state.playRevision??rev):rev+1
+      stampRevision(state,next,rev,body.op)
       const empty=next.host===-1
       const rows=await db('code=eq.'+code+'&rev=eq.'+rev+'&select=rev',empty?'DELETE':'PATCH',
         empty?undefined:{state:next,rev:rev+1,expires_at:expiry()})

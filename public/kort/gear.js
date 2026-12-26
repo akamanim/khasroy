@@ -28,6 +28,115 @@ function tuckHair(avatar,on){
  p.needsUpdate=true
 }
 
+// Decorative silhouettes in local art coordinates. All the inlays are
+// geometry, so the low-power renderer gets the same motifs without maps.
+function engraved(g,long,{mesh,rod}){
+ const black=0x090b13,blue=0x233044,silver=0xa3b3be,brass=0xf1aa39
+ const scale=long ? .0102 : .00365
+ const xy=(x,y)=>long?[y,x-56]:[45-x,-y]
+ function panel(color,z,points,bevel=0){
+  const path=new T.Shape(points.map(([x,y])=>new T.Vector2(...xy(x,y))))
+  path.closePath()
+  const shape=new T.ExtrudeGeometry(path,{depth:z*2,bevelEnabled:bevel>0,
+   bevelSize:bevel,bevelThickness:bevel,bevelSegments:1})
+  shape.translate(0,0,-z).scale(scale,scale,long ? scale : .00285)
+  mesh(g,shape,color,color!==black)
+ }
+ function bar(color,z,x,y,w,h,b=0){
+  panel(color,z,[[x,y],[x+w,y],[x+w,y+h],[x,y+h]],b)
+ }
+ function jewel(color,z,x,y,w,h){
+  panel(color,z,[[x-w,y],[x,y-h],[x+w,y],[x,y+h]])
+ }
+ function crest(x,y,r,z){
+  const rose=Array.from({length:16},(_,i)=>{
+   const radius=i%2?r*.57:r,k=i*PI/8
+   return [x+cos(k)*radius,y+sin(k)*radius]
+  })
+  panel(black,z,rose)
+  jewel(light,z+.18,x,y,r*.5,r*.5)
+  jewel(jade,z+.36,x,y,r*.34,r*.34)
+ }
+ function frieze(x,y,n,d,z){
+  for(let i=0;i<n;i++){
+   const cx=x+i*d
+   jewel(black,z,cx,y,d*.5,d*.43)
+   jewel(brass,z+.16,cx,y,d*.32,d*.23)
+   jewel(black,z+.32,cx,y,d*.15,d*.12)
+  }
+ }
+ if(long){
+  // Ebony and burnished gold, with an eight-pointed jade seal.
+  panel(blue,3,[[1,-5],[20,-5],[29,-3],[35,-4],[35,4],[25,4],[6,13],[1,13]],.65)
+  panel(brass,3.8,[[3,-4],[19,-4],[28,-2],[32,-2],[32,2],[22,3],[5,11]],.2)
+  panel(black,4.15,[[5,-3],[17,-3],[25,0],[13,3],[6,8]])
+  jewel(wood,4.36,14,0,8,2.6)
+  jewel(light,4.53,12,0,4.2,1.1)
+  bar(black,4,-.5,-5,3,18,.55)
+  bar(brass,4.7,2,-5,1,17)
+  panel(black,3,[[39,4],[49,5],[42,21],[34,20]],.42)
+  panel(brass,3.6,[[40,7],[46,7],[41,19],[36,18]])
+  panel(wood,3.8,[[41,8],[45,8],[40,17],[37,17]])
+  panel(brass,2,[[46,12],[54,12],[56,5],[58,5],[55,14],[45,14]])
+  panel(blue,3.35,[[57,4],[69,4],[70,13],[74,21],[81,26],[72,33],[64,26],[60,19],[58,12]],.6)
+  for(const x of [59,62,65]){
+   panel(black,4.1,[[x,7],[x+1.6,7],[x+3,16],[x+7,23],[x+12,28],[x+10.6,29],[x+5.6,24],[x+1.5,17]])
+  }
+  panel(brass,4.28,[[70,31],[80,24],[82,27],[72,34]])
+  const flute=(color,x,x2,y,r)=>rod(g,color,[y*scale,(x-56)*scale,0],[y*scale,(x2-56)*scale,0],r*scale,r*scale,true,10)
+  flute(blue,84,119,-1,2.5)
+  flute(black,86,101,-5,1.8)
+  flute(silver,103,114,-1,2.56)
+  flute(black,112,120,-1,3.2)
+  for(const x of [98,102,112,118])flute(brass,x,x+1.7,-1,3.4)
+  panel(blue,1.65,[[100,-3],[106,-10],[109,-10],[109,-2]],.28)
+  bar(brass,2.25,106,-11,3,2)
+  panel(blue,3.9,[[30,-5],[36,-9],[69,-9],[74,-6],[92,-6],[92,4],[70,4],[66,6],[31,6]],.6)
+  bar(black,4.55,31,-5,40,11)
+  bar(silver,4.65,36,-8.5,31,1)
+  for(let i=0;i<6;i++)bar(black,4.7,38+i*4.5,-10,2.6,3.5)
+  bar(brass,4.84,32,-4.6,37,9.4,.17)
+  bar(light,5.1,33,-4,35,.65)
+  crest(41,.1,4.55,5.22)
+  frieze(48,0,4,5.5,5.22)
+  for(const x of [30,69,90])bar(brass,4.8,x,-6,2.4,11,.3)
+  bar(wood,4.68,72,-4.7,17.5,8.5,.25)
+  for(let i=0;i<4;i++)bar(black,5.1,73.4+i*4,-4,2,6.6,.3)
+  bar(light,5.1,73,3,16,.8)
+ }else{
+  panel(black,4,[[49,1],[58,0],[60,6],[66,15],[64,18],[26,18],[26,14],[60,14],[55,7],[49,7]],.4)
+  panel(brass,4.7,[[27,17],[63,17],[62,18.5],[27,18.5]])
+  panel(brass,3,[[52,2],[56,3],[56,8],[52,12],[49,12],[52,8]])
+  panel(blue,5.4,[[1,-8],[38,-8],[35,4],[28,17],[24,40],[-2,40],[6,11],[6,3],[1,2]],1.2)
+  panel(brass,6.95,[[9,4],[31,4],[21,37],[1,37]],.45)
+  panel(black,7.65,[[10,6],[28,6],[20,35],[3,35]])
+  for(let i=0;i<3;i++){
+   const x=6+i*5
+   panel(blue,7.91,[[x,33],[x+6,8],[x+8,8],[x+2,33]])
+  }
+  jewel(brass,8.14,15.4,20.5,8.6,11.8)
+  crest(15.4,20.5,7.3,8.37)
+  bar(black,7,-3,38,28,5,.7)
+  bar(brass,8,-3,38,28,2)
+  panel(blue,5.6,[[3,-13],[85,-13],[85,-1],[75,3],[33,3],[27,7],[5,4]],.7)
+  bar(black,6.55,36,-1,46,4)
+  bar(brass,6.83,37,.25,43,1.2)
+  bar(black,4.5,5,-24,8,5,.6)
+  bar(black,4.5,78,-24,6,4,.6)
+  bar(blue,6.7,0,-20,89,18,1.05)
+  bar(brass,7.9,1,-19,87,14,.48)
+  bar(light,8.55,3,-18.4,83,1)
+  bar(black,8.55,2,-6,86,1.1)
+  for(let i=0;i<5;i++){
+   const x=4+i*4
+   panel(black,8.6,[[x,-7],[x+3,-17],[x+5.3,-17],[x+2.3,-7]])
+  }
+  crest(32,-12,5.9,8.63)
+  frieze(43,-12,5,9,8.65)
+  bar(black,8.7,85,-18,2,12)
+ }
+}
+
 export function outfit(a,gear){
  const [hat,back,table,pin]=slots.map(slot=>slot.find(name=>gear.includes(name)))
  tuckHair(a,hat)
@@ -103,18 +212,7 @@ export function outfit(a,gear){
    line(strap,trim,[[-.26,.446,-.18],[-.201,.451,.068],[-.155,.344,.18],[.143,.036,.171],[.229,-.09,-.17]],.023)
    g.rotation.z=.756
    if(back==='rifle'){
-    mesh(g,loft([[-.545,.101,.039,0,0,.026],[-.513,.1,.038,0,0,.026],[-.26,.045,.035]],8),wood)
-    box(g,steel,.026,-.542,0,.192,.028,.069,true)
-    box(g,steel,0,-.085,0,.109,.369,.078,true)
-    box(g,ink,.044,-.059,-.004,.046,.305,.086)
-    box(g,wood,.102,-.241,0,.143,.057,.049,false,-.56)
-    line(g,steel,[[.036,.049,0],[.141,.052,0],[.221,.088,0],[.272,.128,0]],.057,true,7,6)
-    box(g,wood,0,.208,0,.094,.232,.068)
-    for(const y of [-.251,.118,.3,.524])box(g,gold,0,y,0,.103,.022,.075,true)
-    rod(g,ink,[-.013,.311,0],[-.013,.593,0],.028,.025,true)
-    rod(g,steel,[.032,.312,0],[.032,.45,0],.019,.017,true)
-    box(g,steel,-.039,.518,0,.099,.039,.052,true)
-    rod(g,steel,[-.013,.572,0],[-.013,.635,0],.036,.036,true)
+    engraved(g,true,{mesh,rod})
    }else{
     line(g,steel,[[.151,-.565,0],[.052,-.325,0],[.003,.035,0],[0,.342,0]],.057,true,18,8)
     rod(g,gold,[.146,-.552,0],[.179,-.631,0],.061,.012,true)
@@ -131,13 +229,7 @@ export function outfit(a,gear){
   const g=mount(a.root,table,.423,.009,.501)
   if(table==='pistol'){
    g.rotation.x=PI/2
-   box(g,ink,0,.032,0,.274,.05,.038)
-   box(g,gold,0,.046,0,.277,.042,.04,true)
-   box(g,trim,.106,-.038,0,.066,.135,.038,false,.31)
-   box(g,ink,.106,-.038,-.007,.052,.117,.032,false,.31)
-   box(g,gold,.128,-.098,0,.078,.016,.043,true,.31)
-   orb(g,gold,.104,-.04,-.024,.014,.014,.008,true)
-   line(g,gold,[[.005,.026,0],[.007,-.026,0],[.073,-.027,0]],.007,true)
+   engraved(g,false,{mesh,rod})
    g.position.y=.027
   }else if(table==='coins'){
    for(const [x,z,n] of [[-.036,-.028,7],[.053,-.015,4],[0,.05,2]]){

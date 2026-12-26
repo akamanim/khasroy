@@ -4,7 +4,14 @@ import {cues} from '../poker/voices/cues.js'
 // wins and compliments are reused. The vocabulary of a hand is specific to Kort.
 const available=new Map()
 let ctx, muted=false, active=false, bed, speaking, serial=0, wake=false
-try{muted=localStorage.kortSilent==='1'}catch{}
+let tune, music=true
+try{muted=localStorage.kortSilent==='1';music=localStorage.kortMusicOff!=='1'}catch{}
+export const musicOn=()=>music
+export function toggleMusic(){
+  music=!music
+  try{localStorage.kortMusicOff=music?'0':'1'}catch{}
+  atmosphere()
+}
 export const silent=()=>muted
 function clip(path){
   if(!ctx)return Promise.resolve(null)
@@ -35,14 +42,19 @@ function stopSpeech(){
   if(speaking){try{speaking.stop()}catch{}speaking=null}
   window.speechSynthesis?.cancel()
 }
-async function atmosphere(){
-  if(!active||muted||document.hidden){
-    if(bed){bed.stop();bed=null}
-    return
-  }
-  if(bed||!ctx)return
-  const chatter=await clip('/kort/teahouse.mp3')
-  if(active&&!bed)bed=play(chatter,.24,1,true)
+function atmosphere(){
+  // The context pauses when the page is hidden. Leave loops at their
+  // playback positions so coming back doesn't replay the first bar.
+  const playing=()=>active&&!muted
+  if(!playing()&&bed){bed.stop();bed=null}
+  if((!playing()||!music)&&tune){tune.stop();tune=null}
+  if(!playing()||!ctx||document.hidden)return
+  if(!bed)clip('/kort/teahouse.mp3').then(buffer=>{
+    if(playing()&&!bed)bed=play(buffer,.16,1,true)
+  })
+  if(music&&!tune)clip('/kort/dutar.mp3').then(buffer=>{
+    if(playing()&&music&&!tune)tune=play(buffer,.27,1,true)
+  })
 }
 export function inGame(value){
   active=value

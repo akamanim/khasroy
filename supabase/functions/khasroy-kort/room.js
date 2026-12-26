@@ -1,6 +1,6 @@
 // Server-only room reducer. The HTTP handler supplies an authenticated token
 // digest and the server clock. No seat, clock, game or host is taken from JSON.
-import { start, move, bot, view } from '../../../public/kort/rules.js'
+import { start, move, bot, view, canPlay } from '../../../public/kort/rules.js'
 import { lengths, trickTime, roundTime } from '../../../public/kort/dealing.js'
 
 const profiles = new Map([
@@ -83,8 +83,9 @@ function timed(room, game, now, delay) {
   return {...room,game,readyAt,deadline:readyAt+duration}
 }
 
-function advance(room, action, now) {
-  const game=move(room.game,room.game.turn,action,random)
+function advance(room, action, now, seat=room.game.turn) {
+  const game=move(room.game,seat,action,random)
+  if (game.phase==='play' && seat!==room.game.turn) return {...room,game}
   const delay=game.phase==='choose' ? lengths.first : room.game.phase==='choose' ? lengths.rest : 0
   // Even a long-disconnected room advances by just one step. Everyone sees
   // the same trick before it clears, and the next player gets their full turn.
@@ -155,12 +156,30 @@ export function updateRoom(room, hash, body, now, account=null) {
   if (op==='move') {
     if (!active(room)) fail('Сейчас нет активного матча')
     if (body.action?.type==='next'||auto[room.game.phase]) fail('Дождись перехода к следующему ходу')
-    if (me!==room.game.turn) fail('Сейчас ход другого игрока')
+    const early=me!==room.game.turn
+    if (early && !(body.action?.type==='play' && canPlay(room.game,me))) fail('Сейчас ход другого игрока')
     if (now<room.readyAt) fail('Дождись окончания раздачи')
-    if (now>=room.deadline) fail('Время хода вышло')
-    return advance(room,body.action,now)
+    if (!early && now>=room.deadline) fail('Время хода вышло')
+    return advance(room,body.action,now,me)
   }
   fail('Неизвестное действие')
+}
+
+// Simultaneous replies can all refer to the revision that opened this trick.
+// Never carry that permission across the boundary between tricks or deals.
+const openTrick = game => game?.phase==='play' && game.table.length>0
+export function validRevision(room,rev,body){
+  if (!['move','start','seat'].includes(body.op) || body.rev===rev) return true
+  if (!Number.isSafeInteger(body.rev) || body.rev<1 || body.rev>rev) return false
+  if (body.rev>=room.playRevision) return true
+  return body.op==='move' && body.action?.type==='play' && openTrick(room.game) &&
+    body.rev>=room.replyRevision
+}
+
+export function stampRevision(room,next,rev,op){
+  next.playRevision=op==='emotion'?(room.playRevision??rev):rev+1
+  if (!openTrick(next.game)) delete next.replyRevision
+  else next.replyRevision=openTrick(room.game)?(room.replyRevision??rev):rev+1
 }
 
 export function snapshot(room, hash, now) {

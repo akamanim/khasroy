@@ -93,8 +93,16 @@ function cardsAt(state,seat) {
   return state.hands ? state.hands[seat] : state.seat===seat ? state.hand : []
 }
 
+// Only the leader may open. Once a suit is led each remaining seat can
+// answer immediately. The clockwise turn still tells us whose clock runs.
+export function canPlay(state,seat) {
+  if (state.phase!=='play' || !seats.includes(seat)) return false
+  if (!state.table.length) return state.turn===seat
+  return !state.table.some(p=>p.seat===seat)
+}
+
 export function legal(state,seat) {
-  if (state.phase!=='play' || seat!==state.turn) return []
+  if (!canPlay(state,seat)) return []
   const hand = cardsAt(state,seat)
   const led = state.table[0]?.card
   let forced
@@ -141,7 +149,8 @@ function play(state,seat,action) {
   if (state.up[seat]===card) state.up[seat]=null
   state.table.push({seat,card,call})
   if (state.table.length<4) {
-    state.turn=step(seat)
+    const leader=state.table[0].seat
+    state.turn=seats.map(i=>step(leader,i+1)).find(i=>canPlay(state,i))
   } else {
     state.turn=best(state.table,state.trump).seat
     state.tricks[team(state.turn)]++
@@ -205,7 +214,7 @@ export function move(state,seat,action,random=Math.random) {
     return next
   }
   if (state.phase==='over') fail('Матч завершён')
-  if (state.turn!==seat) fail('Сейчас ход другого игрока')
+  if (state.turn!==seat && !(action.type==='play' && canPlay(state,seat))) fail('Сейчас ход другого игрока')
   if (state.phase==='choose' && action.type==='choose') {
     if (!SUITS.includes(action.suit)||!state.hands[seat].some(c=>suit(c)===action.suit)) fail('Выбери масть из первых пяти карт')
     completeDeal(next,action.suit)

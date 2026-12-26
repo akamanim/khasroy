@@ -5,7 +5,7 @@ export const trickTime=3200, roundTime=2200
 
 export function dealPlan(step,dealer,remaining){
   const holder=(dealer+1)%4
-  const shuffle=step==='rest'?250:1100
+  const shuffle=step==='rest'?250:2500
   const seq=[]
   let start=shuffle
   for(let wave=0;wave<3;wave++){

@@ -1,4 +1,4 @@
-import { rows } from './rules.js'
+import { rows } from './rules.js?v=kort-26c'
 
 // One deck for the 3D table, miniature previews and the hand. Design units 250 × 350.
 const faceCache=new Map()
@@ -130,8 +130,9 @@ function pips(c,r,s){
   if(n===10){put(125,101);put(125,249)}
  }
 }
-export function cardFace(code){
- if(faceCache.has(code))return faceCache.get(code)
+export function cardFace(code,table=false){
+ const key=table&&code!=='back'?'table-'+code:code
+ if(faceCache.has(key))return faceCache.get(key)
  if(code!=='back'&&!/^[2-9TJQKA][SHCD]$/.test(code))throw Error('Invalid card')
  const canvas=document.createElement('canvas')
  canvas.width=250;canvas.height=350
@@ -143,20 +144,29 @@ export function cardFace(code){
  if(code==='back')back(c)
  else{
   const [rank,suit]=code
+  if(table){
+   box(c,8,8,234,334,10,'#cbab71',2.6)
+   for(const [x,y] of [[225,25],[25,325]])star(c,x,y,10,4,.43,brass)
+  }
   c.fillStyle=tint(suit)
-  c.font='bold 72px Georgia, "Times New Roman", serif'
+  c.font='bold '+(table?89:72)+'px Georgia, "Times New Roman", serif'
   c.textAlign='center'
   c.save()
   for(let i=0;i<2;i++){
    c.fillStyle=tint(suit)
-   c.fillText(glyph(rank),37,66,57)
-   mark(c,suit,37,96,49)
+   if(table){
+    c.fillText(glyph(rank),42,78,60)
+    mark(c,suit,39,112,52)
+   }else{
+    c.fillText(glyph(rank),37,66,57)
+    mark(c,suit,37,96,49)
+   }
    c.translate(250,350);c.rotate(Math.PI)
   }
   c.restore()
   pips(c,rank,suit)
  }
- faceCache.set(code,canvas)
+ faceCache.set(key,canvas)
  return canvas
 }
 
@@ -170,27 +180,49 @@ function handAce(c,s,x,y,width){
  c.restore()
 }
 
-// Keep the index large even on a seven-card row.
-function drawHandCard(canvas,code){
- canvas.height=315
+// A larger index across the top edge stays legible even with four rows stacked.
+// Switch to a vertical corner index for very long, tightly fanned suits.
+function drawHandCard(canvas,code,narrow,wide){
+ canvas.height=wide ? 140 : 300
  const [r,s]=code,c=canvas.getContext('2d')
  const face=cardFace(code)
  const paper=c.createLinearGradient(10,8,110,canvas.height)
  paper.addColorStop(0,'#fffef8')
  paper.addColorStop(.48,'#fffaf0')
  paper.addColorStop(1,'#eaddc4')
- box(c,0,0,250,315,21,paper)
- box(c,2,2,246,311,20,'#dfceb2',4)
+ box(c,0,0,250,canvas.height,wide?16:21,paper)
+ box(c,2,2,246,canvas.height-4,wide?15:20,'#dfceb2',4)
  c.fillStyle=tint(s)
  c.textAlign='center'
- c.font='bold 124px Georgia, "Times New Roman", serif'
- c.fillText(glyph(r),77,107,108)
- mark(c,s,179,66,90)
- if('JQK'.includes(r)){
-  c.drawImage(face,62,53,126,122,46,134,158,152)
-  box(c,48,284,154,3,1,brass)
- }else if(r==='A')handAce(c,s,47,130,156)
- else c.drawImage(face,67,42,116,266,84,130,82,160)
+ // A landscape phone has space beside the index for the artwork.
+ if(wide){
+  c.font='bold 89px Georgia, "Times New Roman", serif'
+  c.fillText(glyph(r),52,72,76)
+  mark(c,s,123,48,63)
+  if(r==='A')handAce(c,s,163,33,73)
+  else if('KQJ'.includes(r))c.drawImage(face,62,53,126,244,167,12,60,116)
+  else c.drawImage(face,67,42,116,266,171,13,50,114)
+  return
+ }
+ c.font='bold 118px Georgia, "Times New Roman", serif'
+ if(narrow){
+  c.fillText(glyph(r),59,96,94)
+  mark(c,s,59,143,79)
+  if(r==='A')handAce(c,s,116,105,122)
+  else if('JQK'.includes(r))c.drawImage(face,62,53,126,244,120,55,113,220)
+  else c.drawImage(face,67,42,116,266,128,49,100,230)
+ }else{
+  c.fillText(glyph(r),64,95,98)
+  mark(c,s,158,59,85)
+  if('JQK'.includes(r)){
+   c.drawImage(face,62,53,126,122,46,124,158,152)
+   box(c,48,274,154,3,1,brass)
+  }else if(r==='A'){
+   handAce(c,s,47,119,156)
+  }else{
+   c.drawImage(face,67,42,116,266,84,119,82,160)
+  }
+ }
 }
 
 const rankName={A:'Туз',K:'Король',Q:'Дама',J:'Валет',T:'Десятка',9:'Девятка',8:'Восьмёрка',7:'Семёрка',6:'Шестёрка',5:'Пятёрка',4:'Четвёрка',3:'Тройка',2:'Двойка'}
@@ -198,28 +230,26 @@ const suitName={S:'пик',H:'червей',D:'бубен',C:'треф'}
 const crownIcon='<svg class="kh-crown" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 6l5 4 5-7 5 7 5-4-3 11H5zM5 18h14v2H5z"/></svg>'
 const eyeIcon='<svg class="kh-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>'
 
-// Stable suit order as cards leave the hand. Keep suits together when a
-// nearby boundary fits, but never squeeze more than seven into a row.
-export function handRows(cards){
- const order='CHSD'
- const sorted=rows(cards).sort((a,b)=>order.indexOf(a[0][1])-order.indexOf(b[0][1])).flat()
- const n=sorted.length
- if(!n)return []
- if(n<=6)return [sorted]
- const mid=Math.ceil(n/2)
- const split=[mid,mid-1,mid+1].find(i=>i<=7&&n-i<=7&&sorted[i-1][1]!==sorted[i][1])??mid
- return [sorted.slice(0,split),sorted.slice(split)]
-}
+// The rules already sort each suit, longest row first. Never split a suit.
+export {rows as handRows}
 
 export function handLayout(W,H,groups){
- const n=groups.length,m=Math.max(...groups.map(row=>row.length))
- const gap=W<330?4:W<500?5:7
- const space=H<150?9:12
- const maxH=Math.floor((H-14-space*(n-1))/n)
- const width=Math.max(1,Math.floor(Math.min(106,maxH/1.04,(W-8-gap*(m-1))/m)))
- const height=Math.max(1,Math.min(maxH,Math.round(width*1.34)))
- const top=Math.round((H-n*height-(n-1)*space)/2)+3
- return {width,height,dx:width+gap,dy:height+space,top}
+ const n=groups.length,m=groups[0].length
+ const room=W-30,h=H-10
+ const wide=H<172 && W>2*H && n>=3
+ const narrow=!wide && m>5 && room/m<45
+ const ratio=wide ? .56 : 1.2
+ // Keep the whole corner index exposed under the next card and the next
+ // suit, including the tail of a queen and the selected card's small lift.
+ const spread=narrow ? .49 : wide ? .70 : .86
+ const rise=narrow ? .84 : wide ? .44 : .57
+ const width=Math.max(1,Math.floor(Math.min(113,h/(ratio+rise*(n-1)),room/(1+spread*(m-1)))))
+ const height=Math.round(width*ratio)
+ const dy=n>1?Math.min(height+3,Math.floor((h-height)/(n-1))):0
+ const dx=m>1?Math.min(width*1.14,(room-width)/(m-1)):0
+ const top=Math.round((H-height-(n-1)*dy)/2)+1
+ const lift=Math.min(4,Math.floor(width*.04))
+ return {width,height,dx,dy,top,narrow,wide,lift}
 }
 
 export function makeHand(container,{select,play}){
@@ -240,13 +270,14 @@ export function makeHand(container,{select,play}){
  function position(){
   const W=container.clientWidth,H=container.clientHeight
   if(!groups.length||!W||!H)return
-  const {width,height,dx,dy,top}=handLayout(W,H,groups)
+  const {width,height,dx,dy,top,narrow,wide,lift}=handLayout(W,H,groups)
   const rect=origin&&container.getBoundingClientRect()
   const startX=origin ? origin.x-rect.left-width/2 : (W-width)/2
   const startY=origin ? origin.y-rect.top-height/2 : -Math.max(90,H*.78)
   container.style.setProperty('--kh-w',width+'px')
   container.style.setProperty('--kh-h',height+'px')
-  container.style.setProperty('--kh-lift',Math.min(H<150?4:6,Math.round(width*.1))+'px')
+  container.classList.toggle('kh-wide',wide)
+  container.style.setProperty('--kh-lift',lift+'px')
   container.style.setProperty('--kh-badge',Math.max(12,Math.min(19,Math.round(width*.31)))+'px')
   groups.forEach((row,i)=>row.forEach((code,j)=>{
    const slot=deck.get(code),el=slot.el
@@ -257,7 +288,13 @@ export function makeHand(container,{select,play}){
    el.style.setProperty('--kh-deal-x',Math.round(startX-x)+'px')
    el.style.setProperty('--kh-deal-y',Math.round(startY-y)+'px')
    el.style.zIndex=String(16*i+j+1)
-   el.classList.toggle('kh-lead',code[1]!==row[j-1]?.[1])
+   el.classList.toggle('kh-lead',j===0)
+   if(slot.narrow!==narrow||slot.wide!==wide){
+    slot.narrow=narrow
+    slot.wide=wide
+    drawHandCard(slot.canvas,code,narrow,wide)
+    el.classList.toggle('kh-compact',narrow)
+   }
   }))
  }
 
@@ -360,8 +397,7 @@ export function makeHand(container,{select,play}){
   el.className='kh-card'
   el.innerHTML='<span class="kh-arrival"><span class="kh-raise"><canvas aria-hidden="true" width="250" height="330"></canvas>'+crownIcon+eyeIcon+'</span></span>'
   const canvas=el.querySelector('canvas')
-  drawHandCard(canvas,code)
-  const slot={el,inHand:true}
+  const slot={el,canvas,inHand:true}
   el.addEventListener('pointerdown',grab)
   el.addEventListener('pointermove',track)
   el.addEventListener('pointerup',drop)
@@ -423,7 +459,7 @@ export function makeHand(container,{select,play}){
    el.setAttribute('aria-pressed',String(selected===code))
    el.setAttribute('aria-label',rankName[code[0]]+' '+suitName[code[1]]+(isTrump?', козырь':'')+(isOpen?', видна всем':''))
   }
-  groups=handRows(cards)
+  groups=rows(cards)
   position()
  }
 

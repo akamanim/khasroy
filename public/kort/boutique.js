@@ -2,7 +2,7 @@ import {catalog} from './catalog.js'
 
 const slots={head:'На голове',back:'За спиной',table:'На столе',chest:'На груди'}
 const filters={all:'Все',wear:'Образ',table:'На стол',owned:'Мои'}
-const names={doppa:'Бархат с золотой вышивкой',rifle:'Дерево и тёмный графит',pistol:'Золото с чёрной рукоятью',rose:'Бутон в петлице',fedora:'Фетр с бронзовой лентой',beads:'Бирюза с золотой кистью',sword:'Восточная сабля в ножнах',star:'Золотой знак отличия',coins:'Талисман на удачу',pack:'Кожа с золотыми пряжками',ruby:'Красный камень в оправе',crown:'Золото и драгоценные камни'}
+const names={doppa:'Бархат с золотой вышивкой',rifle:'Графит и чёрная гравировка',pistol:'Золото с чёрной гравировкой',rose:'Бутон в петлице',fedora:'Фетр с бронзовой лентой',beads:'Бирюза с золотой кистью',sword:'Восточная сабля в ножнах',star:'Золотой знак отличия',coins:'Талисман на удачу',pack:'Кожа с золотыми пряжками',ruby:'Красный камень в оправе',crown:'Золото и драгоценные камни'}
 const find=id=>catalog.find(p=>p.id===id)
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const fmt=n=>Number(n).toLocaleString('ru-RU')
@@ -31,6 +31,10 @@ function artwork(id){
    const a=i*Math.PI/points,m=i%2?r*.48:r
    return (x+m*Math.sin(a)).toFixed(2)+','+(y-m*Math.cos(a)).toFixed(2)+' '
  })+'" fill="'+c+'"/>'
+ const seal=(x,y,r)=>star(x,y,r,'#090b13',8)+star(x,y,r*.51,gold,4)+dot(x,y,r*.29,gem)
+ const frieze=(x,y,n,d)=>repeat(n,i=>`<g transform="translate(${x+i*d} ${y}) scale(${d/10})">
+  <path d="M-5 0L0-4.3L5 0L0 4.3Z" fill="#090b13"/>
+  <path d="M-3 0L0-2.4L3 0L0 2.4Z" fill="#f5b857"/>${dot(0,0,1.2,'#090b13')}</g>`)
  let art=''
  switch(id){
  case 'doppa':
@@ -41,23 +45,41 @@ function artwork(id){
    ${star(64,37,9,gold,8)}${dot(64,37,2.9,gem)}`
    break
  case 'rifle':
-   art=`<g transform="rotate(-26 64 48)">
-   <path d="M8 39H48V51L27 53 9 62 5 60Z" fill="${wood}" stroke="#f09757"/>
-   <path d="M5 38H10V62H5ZM44 48 55 51 50 68 39 68Z" fill="${metal}"/>
-   <path d="M60 46H73Q73 62 82 68L70 77Q59 68 60 46" fill="${metal}" stroke="#73798c"/>
-   <path d="M68 56Q69 65 76 70M64 57Q65 66 72 71" fill="none" stroke="#161629" stroke-width="2"/>
-   <path d="M35 34H77V50H35ZM70 36H121V42H70Z" fill="${metal}" stroke="#96a1b6"/>
-   <path d="M74 33H96V48H74Z" fill="${wood}" stroke="#e5954f"/>
-   <path d="M38 38H69M74 49H96M102 36V31H106V36M13 44H30" stroke="${gold}" stroke-width="2" fill="none"/>
-   ${star(46,44,4,gold,4)}${dot(61,44,1.8)}</g>`
+   art=`<g transform="rotate(-26 64 48) translate(5 42)">
+   <path d="M0-5H20L31-3V4H25L6 13H0Z" fill="${metal}" stroke="#75849b"/>
+   <path d="M3-4H19L31-2V2L22 3L5 11Z" fill="${gold}"/>
+   <path d="M5-3H17L25 0L13 3L6 8ZM0-5H2V13H0Z" fill="#11101d"/>
+   <path d="M6 0L14-2.6L22 0L14 2.6Z" fill="${wood}"/>
+   <path d="M9 0H16M3-5V12" stroke="#ffe597"/>
+   <path d="M39 4L49 5L42 21L34 20Z" fill="${ink}" stroke="#fbc865"/>
+   <path d="M41 8H45L40 17H37Z" fill="${wood}"/>
+   <path d="M46 13H55L57 5" stroke="#ce944a" fill="none" stroke-width="2"/>
+   <path d="M57 4H69Q70 19 81 26L72 33Q59 25 57 4Z" fill="${metal}" stroke="#8493a6"/>
+   <path d="M60 7Q61 20 71 29M64 7Q65 19 75 26" fill="none" stroke="#11131f" stroke-width="2"/>
+   <path d="M70 31L80 24L82 27L72 34Z" fill="${gold}"/>
+   <path d="M86-6H101V-3H112V-4H120V2H86ZM100-3L106-10H109V-2Z" fill="${metal}" stroke="#738398"/>
+   <path d="M30-5L36-9H69L74-6H92V4H70L66 6H31Z" fill="${ink}" stroke="#899ab0"/>
+   <path d="M31-5H70V5H31Z" fill="${gold}"/>
+   ${seal(41,0,4.6)}${frieze(48,0,4,5.5)}
+   <path d="M72-5H90V4H72Z" fill="${wood}"/>
+   <path d="M74-4V2M78-4V2M82-4V2M86-4V2" stroke="#10121a" stroke-width="2"/>
+   <path d="M31-6V5M70-6V5M91-6V5M99-4V2M103-4V2M113-4V2M119-4V2M106-10H109" stroke="#e3ac50" stroke-width="2"/>
+   <path d="M36-8H67" stroke="#ced5e4" stroke-dasharray="2 2.5"/></g>`
    break
  case 'pistol':
-   art=`<g transform="rotate(-18 64 48)">
-   <path fill="${ink}" stroke="#efb95b" stroke-width="2" d="M30 40H55L43 77H17Z"/>
-   <path d="M17 72 43 73 43 78H14ZM21 27H111V43H23ZM28 44H92V49H34Z" fill="${gold}"/>
-   <path stroke="#a56729" d="M34 33H103M81 38H104M26 39 30 31M31 39 35 31M36 39 40 31"/>
-   <path d="M49 59H63Q71 59 71 46M57 46Q56 53 61 54" fill="none" stroke="#eab76a" stroke-width="3"/>
-   ${star(34,60,7,gold,6)}${dot(34,60,2,ink)}</g>`
+   art=`<g transform="rotate(-16 64 48) translate(22 39)">
+   <path d="M26 16H64L56 2M54 3Q55 9 50 11" stroke="#d09d4b" stroke-width="3" fill="none"/>
+   <path d="M1-8H39L28 17L24 40H-2L6 11V3L1 2Z" fill="${metal}" stroke="#687893"/>
+   <path d="M9 4H31L21 37H1Z" fill="${ink}" stroke="#eab653" stroke-width="2"/>
+   <path d="M6 33L12 8M11 33L17 8M16 33L22 8" stroke="#394054" stroke-width="2"/>
+   <path d="M15 9L24 21L15 33L7 21Z" fill="${gold}"/>${seal(15,21,7.4)}
+   <path d="M-3 38H25V43H-3ZM3-13H85V-1L75 3H33L27 7L5 4ZM5-24H13V-19H5ZM78-24H84V-20H78Z" fill="${metal}" stroke="#8b95aa"/>
+   <path d="M-3 39H25M37 1H80" stroke="#eebb62" stroke-width="2"/>
+   <path d="M0-20H89V-2H0Z" fill="${ink}" stroke="#8894a2"/>
+   <path d="M1-19H88V-5H1Z" fill="${gold}"/>
+   <path d="M3-18H86" stroke="#fff1c6"/>
+   <path d="M5-7L8-17M9-7L12-17M13-7L16-17M17-7L20-17M21-7L24-17M86-18V-6M2-6H86" stroke="#0e0e18" stroke-width="2"/>
+   ${seal(32,-12,6)}${frieze(43,-12,5,9)}</g>`
    break
  case 'rose':
    art=`<path d="M54 86Q68 65 66 39M55 85 65 89" fill="none" stroke="#e2a657" stroke-width="4"/>
