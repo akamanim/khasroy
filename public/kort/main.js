@@ -5,7 +5,7 @@ import {exhibition} from './exhibition.js?v=kort-26c'
 import {boutique} from './boutique.js?v=kort-26c'
 import {dealPlan,lengths,trickTime,roundTime} from './dealing.js?v=kort-26c'
 import {request} from './network.js'
-import {unlock,toggle,silent,musicOn,toggleMusic,sound,announce,preloadCast,reaction,inGame} from './audio.js?v=kort-26d'
+import {unlock,toggle,silent,musicOn,toggleMusic,sound,announce,preloadVoice,reaction,inGame,voiceOn,toggleVoice,previewVoice,voiceLevel} from './audio.js?v=kort-26e'
 
 const $ = s=>document.querySelector(s)
 const home=$('#home'),game=$('#game'),modal=$('#dialog'),content=$('#content'),canvas=$('#room')
@@ -114,7 +114,7 @@ function edit(){
   dialog('profile','Твой персонаж',
     '<div class="studio"><div id="portrait">'+avatar(draft)+'</div><div id="cast">'+buttons+'</div></div>'+
     '<label>Имя за столом<input maxlength="14" autocomplete="nickname" id="nickname" value="'+esc(profile.name)+'"></label>'+
-    button('listen',icon('sound')+' Послушать голос')+button('save','Сохранить','prime'))
+    button('listen',icon('sound')+' Послушать озвучку')+button('save','Сохранить','prime'))
 }
 function help(){
   dialog('help','Как играть в Корт',
@@ -155,6 +155,7 @@ function menu(){
   dialog('menu','Khasroy Kort',
     '<p>'+(room?'Комната '+room.code+' · 35 секунд на ход':mode==='watch'?'Самовар · партия четырёх ботов':'Тренировка с тремя ботами')+'</p>'+
     button('close','Вернуться к столу','prime')+button('help','Правила')+button('log','История взяток')+
+    button('voice',voiceOn()?'Выключить озвучку':'Включить озвучку')+
     button('music',musicOn()?'Выключить дутар':'Включить дутар')+
     (room?button('copy','Скопировать ссылку'):'')+button('exit','Выйти в меню'))
 }
@@ -267,8 +268,8 @@ async function setup(){
   $('#loading').hidden=false
   scenePromise=(async()=>{
     try{
-      const {makeScene}=await import('./scene.js?v=kort-26d')
-      scene=await makeScene(canvas,{cardFace,anchor})
+      const {makeScene}=await import('./scene.js?v=kort-26e')
+      scene=await makeScene(canvas,{cardFace,anchor,voiceLevel})
       scene.pause(!mode)
       if(state)scene.show(state,players,me)
     }catch(e){
@@ -300,7 +301,7 @@ function speak(play,before){
   if(!cue)return
   const text=callName[cue]+'!'
   lastSpeech={seat:play.seat,text}
-  announce(text,players[play.seat].avatar,cue)
+  announce(text,play.seat,cue)
   clearTimeout(lineTimer)
   lineTimer=setTimeout(()=>{lastSpeech=null;if(state)labels()},2000)
 }
@@ -448,8 +449,8 @@ function display(s,remaining=null){
   if(['end','call','choose','risk'].includes(screen)||s.phase==='over'||s.phase==='round')hide()
   if(step){
     lastSpeech=null;clearTimeout(lineTimer)
-    preloadCast(players)
-    if(animate&&step==='full'&&delay>duration-550)later(()=>reaction(players[s.dealer].avatar,'wave'),delay-duration+550)
+    preloadVoice()
+    if(animate&&step==='full'&&delay>duration-550)later(()=>reaction(s.dealer,'wave'),delay-duration+550)
   }
   const continuing=!step&&old?.phase==='play'&&old.deal===s.deal&&old.history.length===s.history.length&&
     old.table.length>0&&old.table[0].card===s.table[0]?.card
@@ -461,25 +462,28 @@ function display(s,remaining=null){
   if(echoed)localPlay.pending=false
   else if(localPlay&&(step||s.history.length!==localPlay.trick||s.phase==='over'))withdraw()
   scene?.show(s,players,me)
-  if(step==='rest'&&s.trump&&old?.phase==='choose'){
+  if(step==='rest'&&s.trump&&(old?.phase==='choose'||animate)){
     if(chosen?.deal!==s.deal||chosen.suit!==s.trump)trumpVoice(s.trump,s.holder)
     chosen=null
   }else if(step)chosen=null
   // Several players can answer between polls. Each new card flies from
   // its owner's seat, with a single sound for the batch.
   const incoming=s.table.slice(continuing?old.table.length:0)
-  if(incoming.length&&(s.phase!=='trick'||!room&&mode!=='watch'||deadline-Date.now()>trickTime-550)){
-    if(incoming.length>(echoed?1:0))sound('flick')
+  const elapsed=s.phase==='trick'&&(room||mode==='watch')?Math.max(0,Math.min(trickTime,trickTime-(deadline-Date.now()))):0
+  // A poll can take longer than a card flight. Keep the call audible while
+  // cards are on view and fit the remaining flight before the sweep starts.
+  const flight=Math.min(460,trickTime*.39-elapsed)
+  if(incoming.length&&elapsed<trickTime*.46){
+    if(flight>=160&&incoming.length>(echoed?1:0))sound('flick')
     for(const play of incoming){
       if(echoed&&play.seat===me)continue
-      scene?.event('play',play)
+      if(flight>=160)scene?.event('play',{...play,flight})
       speak(play,s.table.slice(0,s.table.indexOf(play)))
     }
   }
   if(s.phase==='trick'){
     // Collect before the server advances, so the seventh packet is visible
     // before the result dialog. Late viewers join at the current point.
-    const elapsed=room||mode==='watch'?Math.max(0,Math.min(trickTime,trickTime-(deadline-Date.now()))):0
     scene?.event('take',{seat:s.turn,elapsed})
     const gatherAt=trickTime*.46-elapsed
     later(()=>{packed=true;if(gatherAt>=0)sound('gather',.58);flat()},Math.max(0,gatherAt))
@@ -488,7 +492,8 @@ function display(s,remaining=null){
   if(s.result){
     const winner=s.history.at(-1)?.winner??s.turn
     const hero=winner%2===s.result.team?winner:s.turn
-    later(()=>reaction(players[hero].avatar,'win'),545)
+    const kind=s.result.kind
+    later(()=>reaction(hero,kind==='kort'||kind==='atkort'?kind:'win'),545)
     for(let i of seats)scene?.event('emotion',{seat:i,action:i%2===s.result.team?'win':'respect'})
   }
   scoreboard();labels();flat();status()
@@ -498,7 +503,7 @@ function display(s,remaining=null){
   function finish(){
     ready=true;scoreboard();labels();flat();cards();status();promptTurn()
     if(old?.phase==='bavan'&&s.bavan!==null){
-      announce('Бавян!',players[s.turn].avatar,'bavan')
+      announce('Бавян!',s.turn,'bavan')
     }
     if(showOpen)later(()=>{
       showOpen=false;labels();flat();cards();status()
@@ -578,7 +583,7 @@ async function watch(){
   if(id===epoch)showExhibition(exhibitionState())
 }
 function trumpVoice(suit,seat){
-  announce('Козырь — '+suitName[suit]+'!',players[seat].avatar,suit)
+  announce('Козырь — '+suitName[suit]+'!',seat,suit)
 }
 // Only predict presentation. The server remains authoritative for the
 // legal hand, trick winner, next player and clock.
@@ -617,8 +622,9 @@ function act(action,seat=me){
   }
   if(room){
     if(action.type==='choose'&&state.phase==='choose'&&state.turn===me&&state.hand.some(c=>c[1]===action.suit)){
+      if(chosen?.deal!==state.deal||chosen.suit!==action.suit)trumpVoice(action.suit,me)
+      // Keep this until the server snapshot arrives, even if the first reply is lost.
       chosen={deal:state.deal,suit:action.suit}
-      trumpVoice(action.suit,me)
     }
     return remote({op:'move',action})
   }
@@ -719,7 +725,6 @@ async function remote(data){
       else{
         sendBusy=false
         if(data.op==='move'&&state){
-          if(data.action?.type==='choose')chosen=null
           if(data.action?.type==='play'&&localPlay?.pending){
             withdraw();cards();status();flat()
           }
@@ -743,7 +748,7 @@ document.addEventListener('click',e=>{
   if(!el)return
   const op=el.dataset.op
   unlock()
-  if(op==='audio'){toggle();if(mode)preloadCast(players);updateAudio();return}
+  if(op==='audio'){toggle();if(mode)preloadVoice();updateAudio();return}
   if(sendBusy)return
   if(op==='full')fullscreen()
   if(['practice','start','join','watch','solo'].includes(op))fullscreen(true)
@@ -761,7 +766,7 @@ document.addEventListener('click',e=>{
     else emote(me,action,lastEmote)
   }
   if(op==='profile')edit()
-  if(op==='listen'){if(silent()){toggle();updateAudio()}reaction(draft,'wave',true)}
+  if(op==='listen'){if(silent()){toggle();updateAudio()}previewVoice()}
   if(op==='avatar'){
     const n=Number(el.dataset.id)
     if($('#nickname').value===cast[draft])$('#nickname').value=cast[n]
@@ -779,6 +784,11 @@ document.addEventListener('click',e=>{
   if(op==='log'&&state)log()
   if(op==='camera')scene?.reset()
   if(op==='menu')menu()
+  if(op==='voice'){
+    toggleVoice()
+    el.textContent=voiceOn()?'Выключить озвучку':'Включить озвучку'
+    if(voiceOn()&&silent())toast('Звук игры выключен')
+  }
   if(op==='music'){
     toggleMusic()
     el.textContent=musicOn()?'Выключить дутар':'Включить дутар'

@@ -264,7 +264,7 @@ export function orbitControls(canvas){
 
 // No private faces are kept by the 3D renderer. Even from behind the other
 // players, the only faces in this scene are public cards from the game state.
-export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
+export async function makeScene(canvas,{cardFace,anchor=()=>{},voiceLevel=()=>0}){
  const [renderer]=await Promise.all([rendererFor(canvas),preparePigments()])
  const soft=renderer.kind==='cpu'
  const scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.08,36)
@@ -601,10 +601,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const g=seats3[i]
   const elapsed=mood?(now-mood.started)/1000:10
   const focus=i===state.turn
-  const u=p?clamp((now-p.started)/(p.local?360:460)):1
+  const u=p?clamp((now-p.started)/(p.local?360:p.flight||460)):1
   const action=take?.seat===i&&motion?.t<.255?'idle':elapsed<2.8?mood?.action:'idle'
   const looking=(state.turn-i+4)%4
-  rig.update({time,dt,focus,action,elapsed,look:looking===3?.8:looking===1?-.8:0,voice:p?.call&&u<1?abs(sin(u*15))*.82:0})
+  rig.update({time,dt,focus,action,elapsed,look:looking===3?.8:looking===1?-.8:0,voice:voiceLevel(i)})
   const distributing=distribution?.dealer===i
   const retract=distribution?0:curve(now,hideAt,hideAt+395)
   const up=state.deal!==1?null:distribution?distribution.open[i]:hideAt>0&&retract<1?state.up?.[i]:null
