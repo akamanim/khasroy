@@ -556,6 +556,23 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    }
   }
  }
+ const endTurn=i=>.024*sin(i*4+state.history.length*.76)
+ // Project the actual slot into CSS pixels. A single foreground card
+ // travels from the finger to this pose, then the room takes it over.
+ function destination(i){
+  if(!state||!resize())return null
+  controls.placement(camera,w,h)
+  const g=seats3[i],eye=camera.position
+  const origin=vector(offset,.012+.007*state.table.length,R-cardRadius).applyMatrix4(g.matrixWorld)
+  const distance=-origin.clone().applyMatrix4(camera.matrixWorldInverse).z
+  const perspective=.5*h/Math.tan(camera.fov*PI/360)
+  const width=playWidth*perspective/distance
+  const screen=origin.project(camera),box=canvas.getBoundingClientRect()
+  const delta=Math.atan2(eye.x,eye.z)-g.rotation.y-endTurn(i)
+  return {x:box.left+w*(.5+.5*screen.x),y:box.top+h*(.5-.5*screen.y),
+   roll:.5*Math.atan2(sin(2*delta),cos(2*delta)),pitch:Math.atan2(Math.hypot(eye.x,eye.z),eye.y-.10),
+   width,height:width*1.4*.94,perspective}
+ }
  function event(kind,data={}){
   const started=performance.now(),i=data.seat
   if(kind==='deal'){
@@ -566,6 +583,12 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    plays[i]={...data,started}
    if(hideAt>started)hideAt=started
    if(data.call)emotions[i]={action:'salute',started}
+  }else if(kind==='withdraw'){
+   if(plays[i]?.local===data.local){
+    plays[i]=null
+    emotions[i]=null
+    played[i].hide()
+   }
   }else if(kind==='take'){
    if(state.phase!=='trick'||state.table.length!==4)return
    take={seat:i,started:started-(data.elapsed||0),slot:pileAt(totals[i])}
@@ -578,14 +601,16 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const g=seats3[i]
   const elapsed=mood?(now-mood.started)/1000:10
   const focus=i===state.turn
-  const u=p?clamp((now-p.started)/560):1
+  const u=p?clamp((now-p.started)/(p.local?360:460)):1
   const action=take?.seat===i&&motion?.t<.255?'idle':elapsed<2.8?mood?.action:'idle'
   const looking=(state.turn-i+4)%4
   rig.update({time,dt,focus,action,elapsed,look:looking===3?.8:looking===1?-.8:0,voice:p?.call&&u<1?abs(sin(u*15))*.82:0})
   const distributing=distribution?.dealer===i
   const retract=distribution?0:curve(now,hideAt,hideAt+395)
   const up=state.deal!==1?null:distribution?distribution.open[i]:hideAt>0&&retract<1?state.up?.[i]:null
-  const n=max(0,(distribution?distribution.n[i]:(state.counts?.[i]??0))-(up?1:0))
+  const item=state.table?.find(c=>c.seat===i)
+  const preview=p?.local?.pending&&!item
+  const n=max(0,(distribution?distribution.n[i]:(state.counts?.[i]??0))-(up?1:0)-(preview?1:0))
   const wave=sin(time*1.64+i*2)
   const lift=.013*wave+(focus?.033:0)
   const lean=pulse(u,0,.18,.31,.63)
@@ -634,15 +659,15 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    exposed[i].pose(v<.48?up:'back',upX(i)*(1-v)+lp*v,.011+.24*v+.08*sin(v*PI),.742+v*(lz-.742),.245-v*.12,-PI/2-v*1.42,.26*v)
   }
   else exposed[i].hide()
-  const item=state.table?.find(c=>c.seat===i)
-  const value=item?.card
+  const value=preview?p.card:item?.card
+  const handoff=p?.local&&p.card===value?p.local:null
   labels[i].text.visible=false
-  if(!value||deal||state.phase==='trick'&&(!motion||motion.t>=landing)){played[i].hide();return}
+  if(!value||deal||handoff&&!handoff.ready||state.phase==='trick'&&(!motion||motion.t>=landing)){played[i].hide();return}
   // Every card keeps its own space until the winner collects the trick.
-  const order=max(0,state.table.findIndex(c=>c.seat===i))
+  const order=preview?state.table.length:max(0,state.table.findIndex(c=>c.seat===i))
   const endX=offset,endZ=R-cardRadius
   let x=endX,y=.012+order*.007,z=endZ,width=playWidth
-  const endAngle=.024*sin(i*4+state.history.length*.76)
+  const endAngle=endTurn(i)
   let pitch=-PI/2,angle=endAngle
   if(motion?.sweep>0){
     const m=motion,winner=seats3[take.seat]
@@ -666,8 +691,8 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
      played[i].card.rotation.set(-PI/2,angle,cos(delta)<0?-turnOver:turnOver,'YZX')
     }
     return
-  }else if(u<1){
-    const from=curve(u,0,.18),gone=curve(u,.19,.91)
+  }else if(!handoff&&u<1){
+    const from=curve(u,0,.18),gone=curve(u,.13,.91)
     x=(.171-.244*from)*(1-gone)+endX*gone+.047*sin(PI*gone)
     z=.424+(endZ-.424)*gone
     y+=(.20+lift)*(1-gone)+.133*sin(gone*PI)+.012*sin(PI*curve(u,.9,1))
@@ -675,9 +700,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     pitch=.24-(PI/2+.24)*curve(u,.17,.76)
     angle=.26*(1-gone)+endAngle*gone-.128*sin(PI*gone)
   }
-  played[i].pose(u<.34?'back':value,x,y,z,width,pitch,angle,0)
-  played[i].card.scale.y*=1-.06*curve(u,.19,.91)
-  if(u>.83)labels[i].label()
+  const flight=handoff?1:u
+  played[i].pose(flight<.34?'back':value,x,y,z,width,pitch,angle,0)
+  played[i].card.scale.y*=1-.06*curve(flight,.13,.91)
+  if(flight>.83)labels[i].label()
  }
  function resize(){
   const width=canvas.clientWidth,height=canvas.clientHeight
@@ -692,7 +718,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  function draw(now){
   if(disposed||paused)return
   frame=requestAnimationFrame(draw)
-  if(!state||document.hidden||now-previous<(soft?60:25)||!resize())return
+  if(!state||document.hidden)return
+  const release=plays[me]?.local
+  const playing=plays.some(p=>p&&now-p.started<500)
+  if((!playing&&now-previous<(soft?60:25))||!resize())return
   const dt=clamp((now-previous)/1000,.001,.09)
   previous=now
   time+=dt
@@ -714,6 +743,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    anchor(i,(local.x*.5+.5)*w,(.5-local.y*.5)*h,abs(local.x)<1.11&&abs(local.y)<1.16&&local.z<1,index)
   }
   renderer.render(scene,camera)
+  if(release?.ready&&!release.landed){
+   release.land()
+   release.landed=true
+  }
  }
  function pause(v=true){
   paused=!!v
@@ -730,5 +763,5 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   renderer.dispose?.()
  }
  frame=requestAnimationFrame(draw)
- return {show,event,pause,dispose,reset:controls.reset,orbit:controls.orbit,zoom:controls.zoom,software:soft}
+ return {show,event,destination,pause,dispose,reset:controls.reset,orbit:controls.orbit,zoom:controls.zoom,software:soft}
 }

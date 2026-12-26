@@ -1,3 +1,4 @@
+import {launch} from './flight.js?v=kort-26d'
 import { rows } from './rules.js?v=kort-26c'
 
 // One deck for the 3D table, miniature previews and the hand. Design units 250 × 350.
@@ -254,13 +255,14 @@ export function handLayout(W,H,groups){
 
 export function makeHand(container,{select,play}){
  const deck=new Map()
- let groups=[],number,origin,drag
+ let groups=[],number,origin,drag,flight
  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)')
  container.classList.add('kh-hand')
  container.setAttribute('role','group')
  container.setAttribute('aria-label','Карты на руке')
 
  function clear(){
+  flight?.land();flight=null
   cancelDrag()
   groups=[]
   deck.clear()
@@ -325,12 +327,12 @@ export function makeHand(container,{select,play}){
  // dead zone its synthetic click must never also select or play the same card.
  function grab(e){
   const slot=deck.get(e.currentTarget.dataset.code)
-  if(!slot||slot.el.disabled||e.button!==0||!e.isPrimary||drag||slot.flight)return
+  if(!slot||slot.el.disabled||e.button!==0||!e.isPrimary||drag)return
   slot.noClick=false
   if(!play)return
   const {el}=slot
   el.setPointerCapture(e.pointerId)
-  drag={slot,id:e.pointerId,x:e.clientX,y:e.clientY,threshold:Math.max(36,Math.min(62,el.offsetHeight*.46))}
+  drag={slot,id:e.pointerId,x:e.clientX,y:e.clientY,at:e.timeStamp,py:e.clientY,speed:0,threshold:Math.max(36,Math.min(62,el.offsetHeight*.46))}
  }
 
  function track(e){
@@ -338,6 +340,13 @@ export function makeHand(container,{select,play}){
   const {slot,x,y,threshold}=drag,{el}=slot
   const dx=e.clientX-x,dy=e.clientY-y
   if(!slot.noClick&&Math.hypot(dx,dy)<8)return
+  if(e.timeStamp>drag.at){
+   const step=e.timeStamp-drag.at
+   if(step>70||e.clientY!==drag.py){
+    drag.speed=step>90?0:Math.max(0,(drag.py-e.clientY)/Math.max(5,step))
+    drag.at=e.timeStamp;drag.py=e.clientY
+   }
+  }
   slot.noClick=true
   drag.ready=-dy>=threshold && -dy>Math.abs(dx)*.48
   el.classList.add('kh-drag')
@@ -359,35 +368,17 @@ export function makeHand(container,{select,play}){
   if(!drag||e.pointerId!==drag.id)return
   track(e)
   const {slot,ready}=drag,{el}=slot
-  const from=ready&&getComputedStyle(el).transform
+  // Read the card while it is still under the finger. The move handler
+  // decides whether it can be played or needs a trump declaration first.
+  if(ready&&!el.disabled)play(el.dataset.code)
   cancelDrag()
-  if(!ready||el.disabled)return
-  // Begin the throw immediately, even if the server's turn update is delayed.
-  fly(slot,from)
-  if(play(el.dataset.code)===false)slot.flight?.cancel()
  }
 
- function fly(slot,from){
-  const {el}=slot
-  if(reduce.matches||!el.animate)return
-  const box=container.getBoundingClientRect()
-  const x=(window.innerWidth-el.offsetWidth)/2-box.left
-  const y=window.innerHeight*.43-box.top-el.offsetHeight/2
-  el.classList.add('kh-flying')
-  const turn='translate('+x+'px,'+y+'px) rotate(7deg)'
-  const flight=slot.flight=el.animate([
-   {transform:from,opacity:1},
-   {transform:turn+' scale(.74)',opacity:.94,offset:.78},
-   {transform:turn+' scale(.61)',opacity:0}
-  ],{duration:325,easing:'cubic-bezier(.18,.64,.34,1)',fill:'forwards'})
-  flight.oncancel=()=>{
-   el.classList.remove('kh-flying')
-   slot.flight=null
-  }
-  flight.onfinish=()=>{
-   if(!slot.inHand)el.remove()
-   else setTimeout(()=>flight.cancel(),550)
-  }
+ function release(code,end,contact){
+  flight?.land()
+  const source=deck.get(code)?.canvas
+  flight=launch(source,cardFace(code,true),end,drag?.speed||0,reduce.matches,contact)
+  return flight
  }
 
  function insert(code,delay,open){
@@ -404,7 +395,7 @@ export function makeHand(container,{select,play}){
   el.addEventListener('pointercancel',cancelDrag)
   el.addEventListener('lostpointercapture',cancelDrag)
   el.addEventListener('click',e=>{
-   if(!el.disabled&&!slot.flight&&(!slot.noClick||!e.detail))select(code)
+   if(!el.disabled&&(!slot.noClick||!e.detail))select(code)
   })
   el.addEventListener('keydown',keyboard)
   if(!reduce.matches){
@@ -427,23 +418,17 @@ export function makeHand(container,{select,play}){
   container.append(el)
  }
 
- function depart(code,animate){
+ function depart(code){
   const slot=deck.get(code),{el}=slot
   if(drag?.slot===slot)cancelDrag()
-  slot.inHand=false
   deck.delete(code)
-  if(!animate||reduce.matches||!el.animate){el.remove();return}
-  el.disabled=true
-  el.setAttribute('aria-hidden','true')
-  if(!slot.flight)fly(slot,getComputedStyle(el).transform)
-  else if(slot.flight.playState==='finished')el.remove()
+  el.remove()
  }
 
  function show(cards,{legal=null,selected=null,trump=null,deal,open=null,origin:source=null}={}){
   if(number!==deal){clear();number=deal}
   origin=Number.isFinite(source?.x)&&Number.isFinite(source?.y) ? source : null
-  const single=deck.size===cards.length+1
-  for(const code of deck.keys())if(!cards.includes(code))depart(code,single)
+  for(const code of deck.keys())if(!cards.includes(code))depart(code)
   let delay=0
   for(const code of cards){
    if(!deck.has(code)){
@@ -465,5 +450,5 @@ export function makeHand(container,{select,play}){
 
  const resize=new ResizeObserver(position)
  resize.observe(container)
- return {show,clear,destroy(){resize.disconnect();clear()}}
+ return {show,clear,release,destroy(){resize.disconnect();clear()}}
 }

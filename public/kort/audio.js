@@ -103,20 +103,26 @@ export async function reaction(id,event='wave',preview=false){
   if(serial!==request||!preview&&!active)return
   speaking=play(buffer,.84,1,false,...cue)
 }
-export function announce(text,avatar){
+// Prefer an installed, high-quality Russian male voice. Artificially
+// lowering every avatar by several semitones distorts short consonants.
+export function selectVoice(voices){
+  const male=/\b(?:yur[iy]y?|maxim|maksim|pavel|philipp?|filipp|dmitr[iy]y?|alexander|aleksandr|p[ey]otr|nikolai|nikolay|ivan|andrei|andrey|male)\b|юрий|максим|павел|дмитрий|филипп|п[её]тр|николай|иван|александр(?!а)|мужской/i
+  const score=v=>(male.test(v.name)?100:0)+
+    (/premium|премиум|neural|natural/i.test(v.name)?20:/enhanced|улучш/i.test(v.name)?12:0)+
+    (v.localService?4:0)+(v.default?1:0)
+  return voices.filter(v=>/^ru([-_]|$)/i.test(v.lang)).sort((a,b)=>score(b)-score(a))[0]
+}
+export function announce(text,avatar,cue){
   if(muted||document.hidden||!window.speechSynthesis)return
   stopSpeech()
   try{
     const synth=window.speechSynthesis
-    const voices=synth.getVoices().filter(v=>v.lang.toLowerCase().startsWith('ru'))
-    const male=voices.filter(v=>/yuri|юрий|maxim|pavel|максим|павел|дмитрий|filipp|dmitry|alexander|пётр|николай|aleksandr/i.test(v.name))
+    const voice=selectVoice(synth.getVoices())
     const u=new SpeechSynthesisUtterance(text)
-    if(male.length)u.voice=male[avatar%male.length]
-    else if(voices.length)u.voice=voices[avatar%voices.length]
+    if(voice)u.voice=voice
     u.lang='ru-RU'
-    const tone={0:[.81,1],2:[.68,.90],3:[.73,1.06],5:[.9,1.04],6:[.96,1.08],7:[.7,.96],9:[.93,1.01],11:[.74,.93],13:[.77,1.06]}
-    const [pitch,rate]=tone[avatar]||[.84,1]
-    u.pitch=pitch;u.rate=rate;u.volume=.94
+    const [pitch,rate]={kar:[1.06,.94],tsar:[1.03,.94],trop:[1.06,1.04],seven:[1.02,.99],bavan:[1.04,.98]}[cue]||[1,1.03]
+    u.pitch=pitch;u.rate=rate;u.volume=1
     synth.speak(u)
   }catch{}
 }

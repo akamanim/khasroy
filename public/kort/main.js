@@ -1,11 +1,11 @@
 import {start,view,move,legal,canPlay,bot,declarations} from './rules.js?v=kort-26c'
 import {landing} from './tricks.js?v=kort-26c'
-import {cardFace,makeHand} from './hand.js?v=kort-26c'
+import {cardFace,makeHand} from './hand.js?v=kort-26d'
 import {exhibition} from './exhibition.js?v=kort-26c'
 import {boutique} from './boutique.js?v=kort-26c'
 import {dealPlan,lengths,trickTime,roundTime} from './dealing.js?v=kort-26c'
 import {request} from './network.js'
-import {unlock,toggle,silent,musicOn,toggleMusic,sound,announce,preloadCast,reaction,inGame} from './audio.js?v=kort-26c'
+import {unlock,toggle,silent,musicOn,toggleMusic,sound,announce,preloadCast,reaction,inGame} from './audio.js?v=kort-26d'
 
 const $ = s=>document.querySelector(s)
 const home=$('#home'),game=$('#game'),modal=$('#dialog'),content=$('#content'),canvas=$('#room')
@@ -13,8 +13,7 @@ const hand=makeHand($('#hand'),{select,play:swipe})
 const cast={0:'Арсен',2:'Ричард',3:'Джеймс',5:'Данте',6:'Кай',7:'Омар',9:'Леон',11:'Виктор',13:'Амир'}
 const ids=Object.keys(cast).map(Number)
 const seats=[0,1,2,3], symbols={H:'♥',D:'♦',S:'♠',C:'♣'}, suitName={H:'червы',D:'бубны',S:'пики',C:'трефы'}
-const callName={tsar:'Царь',trop:'Троп',seven:'Большой троп'}
-const lines=['$!','Лови, $!','Объявляю — $!','Держите, $!','А вот и $!','Пошёл $!','Смотрите, $!']
+const callName={kar:'Кар',tsar:'Царь',trop:'Троп',seven:'Большой троп'}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icon=name=>'<svg><use href="#'+name+'"/></svg>'
 const avatar=n=>'<i class="avatar" style="background-position:'+((ids.indexOf(n)%3)*50)+'% '+(Math.floor(ids.indexOf(n)/3)*50)+'%"></i>'
@@ -41,6 +40,7 @@ try{
 }catch{}
 let draft,screen='',toastTime,mode='',scene,loading=false,players=[],me=0,selected=null,state=null,raw=null,room=null
 let version=0,offline=false,deadline=0,ready=false,epoch=0,turnTimer=0,pollTimer=0,gameTimers=[],sendBusy=false,polling=false
+let localPlay=null,chosen=null
 let botDue=0,lineTimer=0,lastSpeech=null,replayCode='',showOpen=false,packed=false
 const gearShop=boutique({request,changed:wallet,toast})
 const reactions={wave:['👋','Привет'],laugh:['😂','Смешно'],salute:['🫡','Салют'],respect:['🤝','Уважение'],win:['✊','Есть!'],facepalm:['🤦','Эх…'],clap:['👏','Браво'],shrug:['🤷','Не знаю']}
@@ -206,6 +206,11 @@ function anchor(i,x,y,visible,index=false){
   el.style.left=Math.round(Math.min(canvas.clientWidth-left,Math.max(left,x)))+'px'
   el.style.top=Math.round(Math.max(el.offsetHeight+4,Math.min(canvas.clientHeight-5,y-3)))+'px'
 }
+function flatTarget(){
+  const box=$('#flat').getBoundingClientRect(),scale=Math.min(box.width,box.height)
+  return {x:box.left+box.width*.5,y:box.top+box.height*.43+scale*.112,
+    width:scale*.085,height:scale*.119,perspective:900,roll:0,pitch:0}
+}
 function flat(){
   if(!state||scene||loading)return
   const flat=$('#flat')
@@ -235,7 +240,9 @@ function flat(){
     flat.append(c)
   }
   if(packed)return
-  for(const t of state.table){
+  const displayed=localPlay?.pending?[...state.table,localPlay]:state.table
+  for(const t of displayed){
+    if(localPlay&&!localPlay.ready&&t.card===localPlay.card)continue
     const c=document.createElement('canvas'),angle=(t.seat-me)*Math.PI/2
     const x=.5*flat.clientWidth-scale*.112*Math.sin(angle)
     const y=.43*flat.clientHeight+scale*.112*Math.cos(angle)
@@ -260,7 +267,7 @@ async function setup(){
   $('#loading').hidden=false
   scenePromise=(async()=>{
     try{
-      const {makeScene}=await import('./scene.js?v=kort-26c')
+      const {makeScene}=await import('./scene.js?v=kort-26d')
       scene=await makeScene(canvas,{cardFace,anchor})
       scene.pause(!mode)
       if(state)scene.show(state,players,me)
@@ -286,11 +293,14 @@ function labels(){
       (lastSpeech?.seat===i?'<strong>'+lastSpeech.text+'</strong>':bubbles[i]?'<strong class="gesture">'+bubbles[i].emoji+'</strong>':'')
   }
 }
-function speak(play){
-  const ix=(state.deal*3+state.history.length+play.seat+state.scores[0])%lines.length
-  const text=lines[ix].replace('$',callName[play.call])
+function speak(play,before){
+  // A first cut is a spoken reaction only, never a rules declaration.
+  const cut=play.card[1]===state.trump&&before.length>0&&!before.some(t=>t.card[1]===state.trump)
+  const cue=play.call||(cut?'kar':null)
+  if(!cue)return
+  const text=callName[cue]+'!'
   lastSpeech={seat:play.seat,text}
-  announce(text,players[play.seat].avatar)
+  announce(text,players[play.seat].avatar,cue)
   clearTimeout(lineTimer)
   lineTimer=setTimeout(()=>{lastSpeech=null;if(state)labels()},2000)
 }
@@ -316,6 +326,9 @@ function status(){
   if(!ready){
     top=s.dealer===me&&mode!=='watch'?'Ты раздаёшь':nameOf(s.dealer)+' раздаёт'
     bottom=s.phase==='choose'?'Первые пять карт · '+you(s.holder):s.deal===1?'5 + 4 + 4 · последняя открытая':'Козырь выбран · 5 + 4 + 4'
+  }else if(s.phase==='play'&&localPlay?.pending){
+    top='Твоя карта '+mini(localPlay.card)
+    bottom=turn?'Ждём ответ': 'Ходит '+nameOf(s.turn)
   }else if(s.phase==='play'){
     const can=mode!=='watch'&&canPlay(s,me)
     top=turn?'Твой ход':can?'Можно сыграть':'Ходит '+nameOf(s.turn)
@@ -350,7 +363,7 @@ function status(){
 }
 function timer(){
   const el=$('#timer div')
-  if(!state||!ready||!room||!deadline||!['choose','play','bavan'].includes(state.phase)||players[state.turn]?.bot){
+  if(!state||!ready||!room||!deadline||(localPlay?.pending&&state.turn===me)||!['choose','play','bavan'].includes(state.phase)||players[state.turn]?.bot){
     el.style.transform='scaleX(0)';return
   }
   const t=Math.max(0,deadline-Date.now())
@@ -361,7 +374,9 @@ function timer(){
 setInterval(timer,300)
 function cards(){
   if(mode==='watch'){hand.clear();return}
-  hand.show(state.hand,{legal:ready&&canPlay(state,me)?legal(state,me):null,
+  const pending=localPlay?.pending
+  const visible=pending?state.hand.filter(c=>c!==localPlay.card):state.hand
+  hand.show(visible,{legal:!pending&&ready&&canPlay(state,me)?legal(state,me):null,
     selected,trump:state.trump,deal:state.deal,open:showOpen?state.up[me]:null})
 }
 function select(code){
@@ -382,7 +397,7 @@ function swipe(code){
   return true
 }
 function confirmCard(){
-  if(!selected||!state||!legal(state,me).includes(selected))return
+  if(sendBusy||!selected||!state||!legal(state,me).includes(selected))return
   const calls=declarations(state,me,selected)
   if(calls.length)callPrompt(calls)
   else act({type:'play',card:selected})
@@ -397,6 +412,8 @@ function deal(step,duration){
   const s=state
   const {seq,offset,holder}=dealPlan(step,s.dealer,duration)
   scene?.event('deal',{dealer:s.dealer,step,duration,up:s.up})
+  // Only the first deal needs all four thirteenth cards to be face up.
+  if(step==='full'&&s.trump)later(()=>trumpVoice(s.trump,s.holder),Math.max(0,seq.at(-1).land-offset))
   if(step!=='rest'){
     hand.clear()
     for(const [at,clip,level] of [[140,'flick',.22],[620,'shuffle',.62],[2310,'deal',.3]]){
@@ -440,15 +457,23 @@ function display(s,remaining=null){
   state=s;ready=!delay;packed=false
   canvas.style.visibility=''
   showOpen=!!(animate&&step==='full')
+  const echoed=localPlay?.pending&&!step&&localPlay.trick===s.history.length&&s.table.some(t=>t.seat===me&&t.card===localPlay.card)
+  if(echoed)localPlay.pending=false
+  else if(localPlay&&(step||s.history.length!==localPlay.trick||s.phase==='over'))withdraw()
   scene?.show(s,players,me)
+  if(step==='rest'&&s.trump&&old?.phase==='choose'){
+    if(chosen?.deal!==s.deal||chosen.suit!==s.trump)trumpVoice(s.trump,s.holder)
+    chosen=null
+  }else if(step)chosen=null
   // Several players can answer between polls. Each new card flies from
   // its owner's seat, with a single sound for the batch.
   const incoming=s.table.slice(continuing?old.table.length:0)
   if(incoming.length&&(s.phase!=='trick'||!room&&mode!=='watch'||deadline-Date.now()>trickTime-550)){
-    sound('flick')
+    if(incoming.length>(echoed?1:0))sound('flick')
     for(const play of incoming){
+      if(echoed&&play.seat===me)continue
       scene?.event('play',play)
-      if(play.call)speak(play)
+      speak(play,s.table.slice(0,s.table.indexOf(play)))
     }
   }
   if(s.phase==='trick'){
@@ -472,10 +497,8 @@ function display(s,remaining=null){
   else hand.clear()
   function finish(){
     ready=true;scoreboard();labels();flat();cards();status();promptTurn()
-    if(animate&&s.trump&&s.phase==='play'){
-      announce('Козырь — '+suitName[s.trump]+'!',players[s.holder].avatar)
-    }else if(old?.phase==='bavan'&&s.bavan!==null){
-      announce('Бавян!',players[s.turn].avatar)
+    if(old?.phase==='bavan'&&s.bavan!==null){
+      announce('Бавян!',players[s.turn].avatar,'bavan')
     }
     if(showOpen)later(()=>{
       showOpen=false;labels();flat();cards();status()
@@ -554,14 +577,60 @@ async function watch(){
   await setup()
   if(id===epoch)showExhibition(exhibitionState())
 }
+function trumpVoice(suit,seat){
+  announce('Козырь — '+suitName[suit]+'!',players[seat].avatar,suit)
+}
+// Only predict presentation. The server remains authoritative for the
+// legal hand, trick winner, next player and clock.
+function release(action){
+  const dest=scene?scene.destination(me):flatTarget()
+  const shot=hand.release(action.card,dest,()=>{
+    if(localPlay!==shot)return
+    sound('deal',.33)
+    if(!scene){flat();shot.land()}
+  })
+  Object.assign(shot,{card:action.card,seat:me,trick:state.history.length,pending:true})
+  localPlay=shot
+  if(screen==='call')hide()
+  scene?.event('play',{...action,seat:me,local:shot})
+  sound('flick',.42)
+  selected=null
+  speak({...action,seat:me},state.table)
+  if(room){cards();status();labels();flat()}
+}
+function withdraw(){
+  if(!localPlay)return
+  localPlay.land()
+  scene?.event('withdraw',{seat:localPlay.seat,local:localPlay})
+  if(localPlay.pending&&lastSpeech?.seat===localPlay.seat){
+    clearTimeout(lineTimer)
+    lastSpeech=null
+    labels()
+  }
+  localPlay=null
+}
 function act(action,seat=me){
   if(!ready||!state||sendBusy)return
-  if(room)return remote({op:'move',action})
+  if(seat===me&&action.type==='play'){
+    if(localPlay?.pending||!legal(state,me).includes(action.card))return
+    release(action)
+  }
+  if(room){
+    if(action.type==='choose'&&state.phase==='choose'&&state.turn===me&&state.hand.some(c=>c[1]===action.suit)){
+      chosen={deal:state.deal,suit:action.suit}
+      trumpVoice(action.suit,me)
+    }
+    return remote({op:'move',action})
+  }
   try{raw=move(raw,seat,action);display(view(raw,me))}
-  catch(e){toast(e.message)}
+  catch(e){
+    if(localPlay?.pending){withdraw();cards();status();flat()}
+    toast(e.message)
+  }
 }
 
 function homeScreen(){
+  withdraw();chosen=null
   ++epoch
   clearTimers();clearTimeout(pollTimer);clearTimeout(lineTimer)
   mode='';state=null;raw=null;room=null;version=0;deadline=0
@@ -588,7 +657,7 @@ function sync(data){
   offline=false
   if(!changed){if(wasOffline && state)status();return}
   if(!data.game){
-    if(state) {clearTimers();state=null;scene?.pause(true);inGame(false);game.hidden=true;home.hidden=false}
+    if(state) {withdraw();clearTimers();state=null;scene?.pause(true);inGame(false);game.hidden=true;home.hidden=false}
     lobby();return
   }
   if(screen==='lobby'||screen==='online')hide()
@@ -603,7 +672,8 @@ function sync(data){
 function schedule(){
   clearTimeout(pollTimer)
   if(!room)return
-  const pace=ready&&state?.phase==='play'&&state.turn!==me?600:1250
+  const waiting=ready&&state&&state.turn!==me
+  const pace=waiting&&state.phase==='choose'?420:waiting&&state.phase==='play'?600:1250
   const interval=offline?2700:document.hidden?7500:state?Math.max(220,Math.min(pace,deadline?deadline-Date.now()+35:2300)):1800
   pollTimer=setTimeout(()=>remote({op:'poll'}),interval)
 }
@@ -646,7 +716,15 @@ async function remote(data){
   }finally{
     if(id===epoch){
       if(poll)polling=false
-      else sendBusy=false
+      else{
+        sendBusy=false
+        if(data.op==='move'&&state){
+          if(data.action?.type==='choose')chosen=null
+          if(data.action?.type==='play'&&localPlay?.pending){
+            withdraw();cards();status();flat()
+          }
+        }
+      }
       schedule()
     }
   }
