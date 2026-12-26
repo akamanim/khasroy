@@ -2,6 +2,8 @@ import * as T from '../poker/three/three.js'
 import {actor, child, sleeves, seated} from './actors.js'
 import {preparePigments} from '../poker/three/pigments.js'
 import {topchan} from './topchan.js'
+import {dealPlan,trickTime} from './dealing.js'
+import {seatRadius as R,pileAt,collect,width as packetWidth,landing} from './tricks.js'
 
 const {sin, cos, PI, min, max, abs}=Math
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v))
@@ -10,7 +12,6 @@ const curve=(t,start,end)=>ease((t-start)/(end-start))
 const pulse=(t,a,b,c,d)=>curve(t,a,b)*(1-curve(t,c,d))
 const seats=[0,1,2,3]
 const cast=[0,2,3,5,6,7,9,11,13]
-const R=1.443
 const vector=(...args)=>new T.Vector3(...args)
 const arr4=fn=>seats.map(fn)
 function rendererFor(canvas){
@@ -57,15 +58,16 @@ function orbitControls(canvas){
   orbit:(a,b=0)=>{manual=true;yaw+=a;pitch=clamp(pitch+b,-.21,.44)},
   zoom:f=>{manual=true;mag=clamp(mag*f,.74,1.85)},
   reset:()=>{yaw=.585;pitch=0;mag=1;manual=false},
-  placement(camera,w,h,active,dt){
+  placement(camera,w,h,active,dt,sweep){
    // One gentle dolly for the whole hand. Once the player takes control
    // their view stays put until they ask to return to the home framing.
    if(!manual&&!still)framing=clamp(framing+dt*(active?.72:-.78))
    const shift=ease(framing)
    const asp=w/h
    const wide=asp>1.65, tall=asp<.79, d=5.72
-   const fov=max(3.99/asp,wide?4.14:4.58)/(mag*(1+shift*.062))
-   const tilt=.508+pitch+.088*shift+.248*max(0,cos(yaw*4))**2
+   const overhead=manual||still?0:sweep
+   const fov=max(3.99/asp,wide?4.14:4.58)/(mag*(1+shift*.062+overhead*.055))
+   const tilt=(tall?.494:.455)+pitch+(tall?.044:.035)*shift+.21*max(0,cos(yaw*4))**2+overhead*.177
    const aim=.10,center=tall?.405:wide?.504:.466
    camera.fov=2*Math.atan(fov/(2*d))*180/PI
    camera.aspect=asp
@@ -108,10 +110,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  const [renderer]=await Promise.all([rendererFor(canvas),preparePigments()])
  const soft=renderer.kind==='cpu'
  const scene=new T.Scene(), camera=new T.PerspectiveCamera(45,1,.08,36)
- scene.background=new T.Color(0x0c193e)
- renderer.setClearColor?.(0x0c193e,1)
+ scene.background=new T.Color(0x251421)
+ renderer.setClearColor?.(0x251421,1)
  const room=topchan(scene), controls=orbitControls(canvas)
- let state=null,me=0,deal=null,take=null,lastTable=[],time=0,previous=0,hideAt=0
+ let state=null,me=0,deal=null,take=null,motion=null,time=0,previous=0,hideAt=0
  let paused=false,disposed=false,frame,w=0,h=0
  const seats3=arr4(()=>child(scene))
  const people=arr4(()=>null),emotions=arr4(()=>null),plays=arr4(()=>null)
@@ -147,7 +149,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   }
   function hide(){card.visible=false;shadow.visible=false}
   hide()
-  return {card,pose,hide}
+  return {card,pose,hide,shadow}
  }
  const handsShadow=seats3.map(g=>{
   const o=plane(g,room.shadow)
@@ -158,6 +160,45 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  })
  const played=seats3.map(publicCard)
  const exposed=seats3.map(publicCard)
+ // Only public trick winners determine the resting piles. The same thirteen
+ // groups are reused after a reconnect, seat change, new game or redeal.
+ const won=Array.from({length:13},()=>{
+  const root=child(scene)
+  const shade=plane(root,room.shadow)
+  shade.position.set(.002,.002,.007)
+  shade.rotation.x=-PI/2
+  shade.scale.set(.22,.286,1)
+  for(let j=0;j<4;j++){
+   const card=plane(root)
+   card.rotation.set(-PI/2,(3-j)*.019,0,'YXZ')
+   card.position.set((j-3)*.0019,.007+.006*j,(j-3)*.0024)
+   card.scale.set(packetWidth,packetWidth*1.4,1)
+  }
+  root.visible=false
+  return root
+ })
+ const totals=[0,0,0,0]
+ function restoreTricks(){
+  totals.fill(0)
+  for(const g of won)g.visible=false
+  for(const [n,trick] of state.history.entries()){
+   const i=trick.winner
+   const slot=pileAt(totals[i]++)
+   const g=won[n]
+   if(g.parent!==seats3[i])seats3[i].add(g)
+   g.position.set(slot.x,0,slot.z)
+   g.rotation.y=slot.turn
+   g.visible=true
+  }
+  if(state.phase==='trick'){
+   const i=state.turn,slot=pileAt(totals[i])
+   const g=won[state.history.length]
+   if(g.parent!==seats3[i])seats3[i].add(g)
+   g.position.set(slot.x,0,slot.z)
+   g.rotation.y=slot.turn
+   g.visible=!take||!!motion&&motion.t>=landing
+  }
+ }
  const fan=seats3.map(g=>{
   const pivot=child(g)
   const cards=Array.from({length:13},()=>plane(pivot))
@@ -197,22 +238,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  })
  function dealTrack(data){
   const {dealer,step='full',up=state?.up||[]}=data
-  const seq=[]
-  const holder=(dealer+1)%4
-  const rounds=step==='first'?[5]:[5,4,3,1]
-  for(const n of rounds)for(let j=0;j<4;j++){
-   const seat=(holder+j)%4
-   if(step==='first'&&j>0 || step==='rest'&&n===5&&j===0)continue
-   seq.push({seat,n,open:n===1&&up?.[seat]})
-  }
-  const standard={first:1900,rest:3600,full:5200}[step]
-  const duration=data.duration||standard
-  const speed=min(1,duration/standard)
-  const shuffle=(step==='rest'?125:step==='first'?1070:895)*speed
-  const flight=470*speed
-  const gap=(duration-shuffle-flight-80*speed)/max(1,seq.length-1)
-  seq.forEach((p,j)=>p.start=shuffle+gap*j)
-  return {dealer,holder,step,seq,duration,shuffle,flight,gap,started:performance.now()}
+  const plan=dealPlan(step,dealer,data.duration)
+  for(const p of plan.seq)if(p.reveal)p.open=up[p.seat]
+  return {...plan,duration:plan.duration-plan.offset,started:performance.now()}
  }
  const upX=i=>i===me?-.346:.341
  const origin=vector(),target=vector(),local=vector(),axisY=vector(0,1,0)
@@ -222,20 +250,22 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   if(deal&&now-deal.started>=deal.duration)deal=null
   const holdingDeck=!deal&&state.phase==='choose'
   if(!deal&&!holdingDeck)return
-  const {dealer,holder,step,seq,shuffle,flight,gap,started,duration}=deal??{
-   dealer:state.dealer,holder:state.holder,step:'rest',seq:[],shuffle:200,flight:0,gap:200,started:now,duration:1000
+  const {dealer,holder,step,seq,shuffle,flight,started,offset:elapsedBefore}=deal??{
+   dealer:state.dealer,holder:state.holder,step:'rest',seq:[],shuffle:200,flight:0,started:now,offset:0
   }
-  const elapsed=max(0,now-started)
+  const elapsed=max(0,now-started)+elapsedBefore
   const parent=seats3[dealer]
   const n=arr4(i=>step==='rest'&&holder===i?5:0)
   const open=arr4(()=>null)
   const t=elapsed/shuffle,cut=pulse(t,0,.21,.49,.88)
-  const toss=max(0,elapsed-shuffle)/gap
-  const thrown=min(seq.length,Math.floor(toss)+Number(elapsed>=shuffle))
-  const wave=sin(toss*2*PI)*.5+.5
-  const stretch=pulse(elapsed,shuffle-168,shuffle,duration-flight,duration-44)
+  // One hand motion per actual packet. No phantom throws in the breaks.
+  let reach=0,left=step==='rest'?47:52
+  for(const p of seq){
+   if(elapsed<p.start)break
+   left-=p.n
+   reach=pulse(elapsed-p.start,0,126,176,465)
+  }
   const offset=step==='rest'?0:cut
-  const reach=holdingDeck?0:stretch*wave
   const a=.039+offset*.104
   const b=.16+.025*sin(t*15)*offset
   for(const [j,half] of halves.entries()){
@@ -243,49 +273,62 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    half.visible=true
    half.position.set((j?.057:-.014)+s*offset*.10,b+.025*j,.482+s*.038*offset)
    half.rotation.set(.12*offset,-s*offset*.2,-s*offset*.35)
-   const remain=holdingDeck?13:step==='first'?14-thrown:14*(1-thrown/seq.length)
+   const remain=Math.ceil(14*left/52)
    for(const [k,item] of pack[j].entries())item.visible=(k*2+j)<remain
    if(half.parent!==parent)parent.add(half)
   }
   for(const [j,p] of seq.entries()){
    if(elapsed<p.start)continue
    const u=clamp((elapsed-p.start)/flight)
+   const own=p.seat===dealer
    if(u>=1){
     n[p.seat]+=p.n
     if(p.open)open[p.seat]=p.open
-    continue
+    // The dealer's hands are busy. Leave his packets on the felt until
+    // the entire deal is done, with the thirteenth shown by pose() as usual.
+    if(!own)continue
    }
    const {root,cards}=packets[j]
    root.visible=true
-   origin.set(-.098,.23,.59).applyMatrix4(parent.matrixWorld)
-   target.set(p.open?upX(p.seat):.162,p.open?.014:.21,p.open?.742:.392).applyMatrix4(seats3[p.seat].matrixWorld)
-   root.position.lerpVectors(origin,target,ease(u))
-   root.position.y+=.204*sin(PI*u)
+   const release=curve(u,0,.17),travel=curve(u,.10,1)
+   origin.set(-.101-.034*release,.211+.032*release,.466+.157*release).applyMatrix4(parent.matrixWorld)
+   const x=own?.007:.162,y=own?.007+p.wave*.02:.21,z=own?.704:.392
+   target.set(x,y,z).applyMatrix4(seats3[p.seat].matrixWorld)
+   root.position.lerpVectors(origin,target,travel)
+   root.position.y+=.204*sin(PI*travel)
    const diff=((p.seat-dealer+4)%4)
-   // The far side has its own front-facing UVs once the card flips over.
-   const pitch=p.open?PI*((u<.5?0:1)-ease(u)):1.28*ease(u)
-   root.rotation.set(pitch,parent.rotation.y-PI/2*(diff>2?diff-4:diff)*ease(u),.21*sin(PI*u),'YXZ')
+   root.rotation.set(0,parent.rotation.y-PI/2*(diff>2?diff-4:diff)*travel,.15*sin(PI*travel),'YXZ')
    for(const [k,c] of cards.entries()){
-    c.visible=k<p.n
+    c.visible=k<p.n&&!(u>=1&&p.open&&k===p.n-1)
     if(!c.visible)continue
-    c.material=p.open&&u>=.5?material(p.open):back
-    const scale=.14+(p.open?.105:0)*u
-    c.scale.set(scale,scale*1.4,1)
-    c.position.x=k*(.003+.014*sin(PI*u))
-    c.rotation.y=k*.047*sin(PI*u)
+    // Only the last card of the final four peels away and lands face up.
+    // The other three join the private fan without ever revealing their faces.
+    const last=p.open&&k===p.n-1
+    const flip=last?curve(u,.29,.95):0
+    const spread=last?curve(u,.18,1):0
+    c.material=last&&flip>=.5?material(p.open):back
+    const width=.14+(last?.105*spread:0)
+    c.scale.set(width,width*1.4,1)
+    c.position.set(k*(.003+.014*sin(PI*u))*(1-spread)+(upX(p.seat)-x)*spread,
+      k*.004*(1-spread)+(.014-y)*spread+.10*sin(PI*spread),(.742-z)*spread)
+    const pitch=last?PI*((flip<.5?0:1)-flip):own?0:1.28*travel
+    c.rotation.set(-PI/2+pitch,k*.047*sin(PI*u),0)
    }
   }
   return {n,open,dealer,a,b,reach}
  }
  function show(stateNext,players=[],mySeat=0){
   if(!stateNext)return
-  if(state?.table?.length)lastTable=state.table.slice()
+  if(stateNext.phase!=='trick'||stateNext.history.length!==state?.history.length){
+   take=null;motion=null
+  }
   if(me!==mySeat || stateNext.deal!==state?.deal){
    plays.fill(null);emotions.fill(null);hideAt=0;take=null
    if(stateNext.dealer!==deal?.dealer)deal=null
   }
   me=mySeat>=0?mySeat:0
   state=stateNext
+  restoreTricks()
   for(const i of seats){
    const g=seats3[i]
    const a=(2-((i-me+4)%4))*PI/2
@@ -314,8 +357,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    if(hideAt>started)hideAt=started
    if(data.call)emotions[i]={action:'salute',started}
   }else if(kind==='take'){
-   take={seat:i,started,table:[...(state?.table?.length===4?state.table:lastTable.length===4?lastTable:state?.history?.at(-1)?.table||[])]}
-   emotions[i]={action:'respect',started}
+   if(state.phase!=='trick'||state.table.length!==4)return
+   take={seat:i,started:started-(data.elapsed||0),slot:pileAt(totals[i])}
+   emotions[i]={action:'respect',started:take.started}
   }else if(kind==='emotion')emotions[i]={action:data.action,started}
  }
  function pose(i,now,dt,distribution){
@@ -325,7 +369,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const elapsed=mood?(now-mood.started)/1000:10
   const focus=i===state.turn
   const u=p?clamp((now-p.started)/560):1
-  const action=elapsed<2.8?mood?.action:'idle'
+  const action=take?.seat===i&&motion?.t<.255?'idle':elapsed<2.8?mood?.action:'idle'
   const looking=(state.turn-i+4)%4
   rig.update({time,dt,focus,action,elapsed,look:looking===3?.8:looking===1?-.8:0,voice:p?.call&&u<1?abs(sin(u*15))*.82:0})
   const distributing=distribution?.dealer===i
@@ -336,9 +380,12 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const lift=.013*wave+(focus?.033:0)
   const lean=pulse(u,0,.18,.31,.63)
   const push=pulse(u,.2,.51,.59,1)
-  const lp=.178+.021*wave-.06*lean
-  const ly=.176+lift-.036*lean
-  const lz=.392+.015*wave+.041*lean
+  const scoop=take?.seat===i?motion:null
+  const leanIn=scoop?.bend||0
+  const tuck=scoop?scoop.reach*(1-scoop.withdraw):0
+  const lp=.178+.021*wave-.06*lean+.173*tuck
+  const ly=.176+lift-.036*lean+.074*tuck
+  const lz=.392+.015*wave+.041*lean+.172*leanIn-.116*tuck
   const{l,r,body}=rig
   if(distributing){
    const {a,b,reach}=distribution
@@ -347,14 +394,27 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   }else{
    if(n)grip(l,lp+.043,ly-.039,lz-.074,-.46,-.49,.94,.78)
    else grip(l,.246,.091,.396,.153,-.38,.11,.215)
-   if(take?.seat===i){
-    const pull=pulse(now-take.started,0,128,212,517)
-    grip(r,-.239+.156*pull,.091+.041*pull,.401+.255*pull,.147,.42,-.164,.2+.343*pull)
+   if(scoop&&scoop.t>=.255){
+    // Pivot at the hips and carry the shoulder over the near table edge.
+    // The arm solver then bends the elbow towards the packet's wrist target.
+    const {bend,wrist,pinch,flip,place,withdraw,slot}=scoop
+    const cross=max(0,slot.x)*place*(1-withdraw)
+    body.rotation.x+=(.91-body.rotation.x)*bend+.38*cross
+    body.rotation.y+=(.36-body.rotation.y)*bend+.68*cross
+    body.rotation.z-=.109*bend
+    body.position.z+=.192*bend+.047*tuck
+    body.position.y-=.079*bend
+    body.position.x+=.086*cross
+    body.updateMatrix()
+    rig.head.rotation.x-=.489*bend
+    rig.head.rotation.y-=.25*bend
+    const pivot=sin(flip*PI)
+    grip(r,...wrist,.147-.118*tuck,.42-.21*tuck+.42*cross,-.164+1.49*pivot,.2+.245*pinch-.124*bend)
    }else if(u<1 || action==='idle'){
     grip(r,-.234+.216*lean+.078*push,.086+.147*lean+.059*push,.401-.033*lean+.247*push,.105-.23*lean,.41+.28*lean,-.12-.61*lean,.21+.38*lean)
    }
   }
-  handsShadow[i].position.z=.53+.082*push
+  handsShadow[i].position.z=.53+.082*push+.42*leanIn
   holding(i,distributing?0:n,lp,ly,lz)
   rig.leftIK(body);rig.rightIK(body)
   if(up&&up!==p?.card){
@@ -363,12 +423,10 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   }
   else exposed[i].hide()
   const item=state.table?.find(c=>c.seat===i)
-  const collecting=take?.table.find(c=>c.seat===i)
-  const value=collecting?.card||(u<1?p?.card:item?.card)
-  if(!value || deal){played[i].hide();return}
+  const value=item?.card
+  if(!value||deal||state.phase==='trick'&&(!motion||motion.t>=landing)){played[i].hide();return}
   // Stack in trick order, with the corner indices of earlier plays exposed.
-  const stack=collecting?take.table:state.table
-  const order=max(0,stack.findIndex(c=>c.seat===i))
+  const order=max(0,state.table.findIndex(c=>c.seat===i))
   const base=seats3[me].rotation.y
   const offset=order-1.5
   const leanYaw=base+.59+PI
@@ -380,17 +438,27 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   let x=endX,y=.012+order*.007,z=endZ,width=scale
   const endAngle=turn-.104*offset+(order%2?.042:-.018)
   let pitch=-PI/2,angle=endAngle
-  if(collecting){
-    const slide=clamp((now-take.started)/550)
-    const v=curve(slide,.09,.98)
-    const align=curve(slide,0,.52)
-    target.set(.045,.17,.45).applyMatrix4(seats3[take.seat].matrixWorld)
+  if(motion?.sweep>0){
+    const m=motion,winner=seats3[take.seat]
+    const level=(order-1.5)*.006
+    const turnOver=PI*m.flip
+    const align=m.sweep
+    target.set(m.x-level*sin(turnOver),m.y+level*cos(turnOver),m.z).applyMatrix4(winner.matrixWorld)
     g.worldToLocal(target)
-    x=endX*(1-align)+target.x*v
-    z=(R+(endZ-R)*(1-align))*(1-v)+target.z*v
-    y+=.19*v+.08*sin(slide*PI)+.007*order*v
-    width*=1-curve(slide,.4,1)
-    angle=turn+(endAngle-turn)*(1-align)+.71*v
+    x+=(target.x-x)*align
+    z+=(target.z-z)*align
+    y+=(target.y-y)*align
+    width=m.size
+    const direction=winner.rotation.y-g.rotation.y+m.slot.turn
+    // Choose the shorter flat rotation (the backs are symmetric).
+    const delta=direction-endAngle
+    angle+=.5*Math.atan2(sin(2*delta),cos(2*delta))*align
+    played[i].pose(m.flip<.5?value:'back',x,y,z,width,-PI/2,angle)
+    if(align>.55&&order>0)played[i].shadow.visible=false
+    if(m.flip>0){
+     played[i].card.rotation.set(-PI/2,angle,cos(delta)<0?-turnOver:turnOver,'YZX')
+    }
+    return
   }else if(u<1){
     const from=curve(u,0,.18),gone=curve(u,.19,.91)
     x=(.171-.244*from)*(1-gone)+endX*gone+.047*sin(PI*gone)
@@ -419,9 +487,15 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const dt=clamp((now-previous)/1000,.001,.09)
   previous=now
   time+=dt
-  controls.placement(camera,w,h,!deal&&(state.phase==='play'||state.phase==='trick')&&(state.table?.length||state.history?.length),dt)
+  if(take){
+   motion=collect(clamp((now-take.started)/trickTime),take.slot)
+   won[state.history.length].visible=motion.t>=landing
+  }
+  // Lift the sight line over the two near shoulders only during collection.
+  const close=take&&[0,3].includes((take.seat-me+4)%4)
+  const sweep=motion?pulse(motion.t,.156,.523,.783,1)*(close?1:.42):0
+  controls.placement(camera,w,h,!deal&&(state.phase==='play'||state.phase==='trick')&&(state.table?.length||state.history?.length),dt,sweep)
   room.update(camera,time)
-  if(take&&now-take.started>550)take=null
   const distribution=distribute(now)
   for(const i of seats){
    pose(i,now,dt,distribution)

@@ -2,8 +2,8 @@
 <html lang="ru"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Khasroy Kort · Корт</title>
-<meta name="description" content="Уйгурская карточная игра два на два. Тренировка и закрытый стол с друзьями на горном топчане.">
-<meta name="theme-color" content="#0b1128">
+<meta name="description" content="Уйгурская карточная игра два на два. Тренировка и закрытый стол с друзьями в уютной чайхане.">
+<meta name="theme-color" content="#21131b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -54,11 +54,11 @@
 <button class="audio" data-op="audio" aria-label="Звук"><svg><use href="#sound"/></svg></button>
 </header>
 <div id="stage">
-<canvas id="room" aria-label="Топчан и игроки"></canvas>
+<canvas id="room" aria-label="Игроки за столом в чайхане"></canvas>
 <div id="flat" hidden></div>
 <div id="names"></div>
-<div id="message"></div><div id="streak"></div>
-<div id="loading" hidden>Зажигаем фонарь…</div>
+<div id="message"></div><div id="streak" role="group" aria-label="Карты в текущей взятке"></div>
+<div id="loading" hidden>Накрываем стол…</div>
 <button class="glass corner left" data-op="log" aria-label="История взяток"><svg><use href="#history"/></svg></button>
 <button class="glass corner right" data-op="camera" aria-label="Вернуть камеру"><svg><use href="#reset"/></svg></button>
 </div>

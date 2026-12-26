@@ -1,5 +1,7 @@
 import {start,view,move,legal,bot,declarations} from './rules.js'
+import {landing} from './tricks.js'
 import {cardFace,makeHand} from './hand.js'
+import {dealPlan,lengths,trickTime} from './dealing.js'
 import {request} from './network.js'
 import {unlock,toggle,silent,sound,announce,preloadCast,reaction,inGame} from './audio.js'
 
@@ -37,7 +39,7 @@ try{
 }catch{}
 let draft,screen='',toastTime,mode='',scene,loading=false,players=[],me=0,selected=null,state=null,raw=null,room=null
 let version=0,offline=false,deadline=0,ready=false,epoch=0,turnTimer=0,pollTimer=0,gameTimers=[],sendBusy=false,polling=false
-let lineTimer=0,lastSpeech=null,replayCode='',showOpen=false
+let lineTimer=0,lastSpeech=null,replayCode='',showOpen=false,packed=false
 function updateUser(){
   $('#player').innerHTML=avatar(profile.avatar)+'<span>'+esc(profile.name)+'</span>'+icon('edit')
 }
@@ -91,12 +93,12 @@ function edit(){
 function help(){
   dialog('help','Как играть в Корт',
     '<p>Играют двое против двоих. Напарник сидит напротив. Ход идёт по часовой стрелке. Старшинство карт от двойки до туза.</p>'+
-    '<h3>Раздача и козырь</h3><p>В первой сдаче каждый получает 5, 4 и 3 карты рубашкой вверх, затем одну открытую. Старшая открытая карта определяет козырь и того, кто начинает. При равенстве первенство у карты, выданной раньше.</p>'+
+    '<h3>Раздача и козырь</h3><p>Первую сдачу раздают в три круга по 5, 4 и 4 карты с секундной паузой после каждого круга. Последняя карта каждого игрока открывается. Старшая открытая карта определяет козырь и того, кто начинает. При равенстве первенство у карты, выданной раньше.</p>'+
     '<p>Дальше держатель козыря по первым пяти картам выбирает масть или свою тринадцатую. Если в руке нет валета, дамы и короля, он может попросить пересдачу до первого хода.</p>'+
     '<h3>Ход</h3><p>Смахни карту вверх, нажми её дважды или подтверди ход кнопкой. Отвечай в масть. Нет такой масти — сбрасывай любую. Самый старший козырь или старшая карта первой масти забирает взятку. Взявший ходит следующим.</p>'+
     '<p>Золотой контур отмечает козыри, глаз на пару секунд отмечает открытую тринадцатую. Затем она уходит в руку. Буква «С» у имени обозначает сдающего, «К» — держателя козыря.</p>'+
     '<h3>Объявления</h3><p>При заходе с козыря выбирай «Царь» на один заход или «Троп» на три, если есть три козыря и меньше пяти взяток. Держатель с семью козырями может объявить большой троп на первом ходу. После серии команда заходит с другой масти, если такая есть.</p>'+
-    '<h3>Счёт</h3><p>Семь взяток дают одно очко. При 7 – 0 можно забрать корт за 5 очков или ат-корт за 7 против держателя. Можно рискнуть и пойти на бавян. Все 13 взяток дают победу в матче. Если соперники заберут хотя бы одну, они получат 5 очков.</p>'+
+    '<h3>Счёт</h3><p>Каждая закрытая пачка перед игроком — одна взятка. Ваши взятки с напарником складываются. Семь взяток дают одно очко. При 7 – 0 можно забрать корт за 5 очков или ат-корт за 7 против держателя. Можно рискнуть и пойти на бавян. Все 13 взяток дают победу в матче. Если соперники заберут хотя бы одну, они получат 5 очков.</p>'+
     '<p>Победа в матче от 7 очков с перевесом в два. При 7 – 6 игра продолжается. Раздаёт сидящий перед держателем козыря. После корта право козыря переходит напарнику.</p>'+button('close','Понятно','prime'))
 }
 function online(code=''){
@@ -185,6 +187,22 @@ function flat(){
     const [x,y]=point(i,39)
     anchor(i,x*flat.clientWidth/100,y*flat.clientHeight/100+18,true)
   }
+  const winners=state.history.map(t=>t.winner)
+  if(packed)winners.push(state.turn)
+  const counts=[0,0,0,0]
+  const scale=Math.min(flat.clientWidth,flat.clientHeight),spacing=scale*.042
+  for(const seat of winners){
+    const n=counts[seat]++,angle=(seat-me)*Math.PI/2
+    const r=scale*(n<7?.207:.263)
+    const d=(n%7-3+(n<7?0:.5))*spacing
+    const c=document.createElement('canvas')
+    c.width=250;c.height=350
+    c.getContext('2d').drawImage(cardFace('back'),0,0)
+    c.style.cssText='width:'+spacing*.86+'px;border-radius:2px;left:'+(.5*flat.clientWidth-r*Math.sin(angle)+d*Math.cos(angle))+
+      'px;top:'+(.43*flat.clientHeight+r*Math.cos(angle)+d*Math.sin(angle))+'px;transform:translate(-50%,-50%) rotate('+angle+'rad)'
+    flat.append(c)
+  }
+  if(packed)return
   for(const [i,t] of state.table.entries()){
     const c=document.createElement('canvas'),x=50+(i-1.5)*3.8,y=43+i*.9
     c.style.rotate=(i*6-8)+'deg'
@@ -237,17 +255,35 @@ function speak(play){
 }
 function scoreboard(){
   const s=state
-  $('#score').innerHTML=[me%2,1-me%2].map((t,j)=>
-    '<div class="'+teamClass(t)+'">'+(j?'Они':'Мы')+' <b>'+s.scores[t]+'</b><small>Взятки '+s.tricks[t]+'</small></div>').join('<div>·<small>'+(s.overtime?'Доп.':'до 7')+'</small></div>')
+  const teams=[me%2,1-me%2]
+  const target=s.bavan==null?7:13
+  const rows=teams.map((t,j)=>{
+    const name=j?'Они':'Мы'
+    const label=name+' — '+s.tricks[t]+' из '+target
+    return '<div class="'+teamClass(t)+'" role="img" aria-label="'+label+'">'+name+
+      ' <b>'+s.tricks[t]+'</b><span>/'+target+'</span></div>'
+  }).join('')
+  $('#score').innerHTML='<small>Взятки</small>'+rows+
+    (s.overtime?'<small title="Овертайм">Доп.</small>':'<small>Матч</small>')+
+    teams.map(t=>'<strong class="'+teamClass(t)+'">'+s.scores[t]+'</strong>').join('')
   $('#trump').innerHTML='<small>Козырь</small>'+(s.trump&&(ready||s.deal>1&&!s.by13)?mini(s.trump):'—')
 }
-function tableStrip(s){
-  if(!s.table.length)return ''
-  return '<span class="strip">'+s.table.map(play=>{
-    const winner=s.phase==='trick'&&s.turn===play.seat
-    return '<span class="shown '+teamClass(play.seat)+(winner?' best':'')+'">'+
-      mini(play.card)+'<small>'+you(play.seat)+'</small></span>'
-  }).join('')+'</span>'
+function tableStack(plays){
+  const stack=$('#streak')
+  // Keep the previous cards in place. Only the newest one lands, even if a
+  // player changes their selection or another poll repeats the same trick.
+  if(stack.childElementCount>plays.length||
+     [...stack.children].some((el,i)=>el.dataset.card!==plays[i].card))stack.replaceChildren()
+  for(const {card,seat} of plays.slice(stack.childElementCount)){
+    const c=document.createElement('canvas')
+    c.width=250;c.height=350
+    c.dataset.card=card
+    c.setAttribute('role','img')
+    c.setAttribute('aria-label',(seat===me?'Ты':players[seat]?.name||'Игрок')+' — '+
+      (card[0]==='T'?'10':card[0])+' '+suitName[card[1]])
+    c.getContext('2d').drawImage(cardFace(card),0,0)
+    stack.append(c)
+  }
 }
 function status(){
   const s=state
@@ -255,7 +291,7 @@ function status(){
   const turn=s.turn===me
   if(!ready){
     top=s.dealer===me?'Ты раздаёшь':nameOf(s.dealer)+' раздаёт'
-    bottom=s.phase==='choose'?'Первые пять карт':'5 + 4 + 3 + 1 открытая'
+    bottom=s.phase==='choose'?'Первые пять карт':'5 + 4 + 4 · последняя открытая'
   }else if(s.phase==='play'){
     top=turn?'Твой ход':'Ходит '+nameOf(s.turn)
     const led=s.table[0]?.card[1]
@@ -281,7 +317,7 @@ function status(){
   $('#status').innerHTML=top+'<small>'+bottom+'</small>'
   $('#options').innerHTML=opts+(!opts&&ready?'<small id="count"></small>':'')
   $('#message').innerHTML=ready&&s.table.length&&!offline?'':message
-  $('#streak').innerHTML=ready&&s.table.length?tableStrip(s):''
+  tableStack(ready&&!offline&&!packed?s.table:[])
   timer()
 }
 function timer(){
@@ -330,61 +366,59 @@ function clearTimers(){
 }
 function deal(step,duration){
   const s=state
+  const {seq,offset,holder}=dealPlan(step,s.dealer,duration)
   scene?.event('deal',{dealer:s.dealer,step,duration,up:s.up})
-  if(step!=='rest'){hand.clear();sound('shuffle')}
-  const factor=Math.min(1,duration/lengths[step])
-  const shuffle=(step==='rest'?125:step==='first'?1070:895)*factor
-  const flight=470*factor
-  const seq=[]
-  for(let n of step==='first'?[5]:[5,4,3,1]){
-    for(let i=0;i<4;i++){
-      if((step==='first'&&i)||(step==='rest'&&n===5&&i===0))continue
-      seq.push({seat:(s.dealer+1+i)%4,n})
-    }
+  if(step!=='rest'){
+    hand.clear()
+    if(offset<400)sound('shuffle')
   }
-  let size=step==='rest'&&s.holder===me?5:0
-  if(size)hand.show(s.hand.slice(0,size),{deal:s.deal})
-  const dt=(duration-shuffle-flight-80*factor)/Math.max(1,seq.length-1)
-  seq.forEach(({seat,n},i)=>{
-    const at=shuffle+dt*i
-    later(()=>sound('deal',.19),at)
-    if(seat===me){
-      size+=n
-      const part=s.hand.slice(0,size)
-      later(()=>{
-        if(ready||state!==s)return
-        const b=tags[s.dealer].getBoundingClientRect()
-        hand.show(part,{deal:s.deal,open:n===1?s.up[me]:null,origin:b.width?{x:b.left+b.width/2,y:b.bottom+44}:undefined})
-      },at+flight*.38)
-    }
-  })
+  let size=step==='rest'&&holder===me?5:0
+  let received=size
+  for(const p of seq){
+    const toss=p.start+110-offset
+    if(toss>=0)later(()=>sound('deal',.22),toss)
+    if(p.seat!==me)continue
+    size+=p.n
+    if(p.handAt<=offset){received=size;continue}
+    const part=s.hand.slice(0,size)
+    later(()=>{
+      if(ready||state!==s)return
+      const b=tags[s.dealer].getBoundingClientRect()
+      hand.show(part,{deal:s.deal,open:p.reveal?s.up[me]:null,origin:b.width?{x:b.left+b.width/2,y:b.bottom+44}:undefined})
+    },p.handAt-offset)
+  }
+  if(received)hand.show(s.hand.slice(0,received),{deal:s.deal,open:received===13?s.up[me]:null})
 }
-const lengths={first:1900,rest:3600,full:5200}
 function display(s,remaining=null){
   const old=state
-  const step=(!old||s.deal!==old.deal||old.phase==='over'&&s.phase!=='over')?(s.phase==='choose'?'first':'full'):
+  const step=(!old||s.deal!==old.deal||old.phase==='over'&&s.phase!=='over')?(s.phase==='choose'?'first':s.deal>1?'rest':'full'):
     old.phase==='choose'&&s.phase==='play'?'rest':''
   const duration=step?lengths[step]:0
-  const animate=step&&(remaining===null||remaining>duration*(step==='first'?.85:.58))&&!s.history.length&&!s.table.length
+  const animate=step&&(remaining===null||remaining>0)&&!s.history.length&&!s.table.length
   const delay=remaining===null?duration:Math.max(0,remaining)
   clearTimers()
   if(['end','call','choose','risk'].includes(screen)||s.phase==='over'||s.phase==='round')hide()
   if(step){
     lastSpeech=null;clearTimeout(lineTimer)
     preloadCast(players)
-    if(animate&&step==='full')later(()=>reaction(players[s.dealer].avatar,'wave'),550)
+    if(animate&&step==='full'&&delay>duration-550)later(()=>reaction(players[s.dealer].avatar,'wave'),delay-duration+550)
   }
-  state=s;selected=null;ready=!delay
+  state=s;selected=null;ready=!delay;packed=false
   showOpen=!!(animate&&step!=='first')
   scene?.show(s,players,me)
-  if(old && !step && s.history.length>old.history.length){
-    scene?.event('take',{seat:s.history.at(-1).winner})
-    sound('gather')
-  }
   if(s.table.length&&(!old||step||old.table.at(-1)?.card!==s.table.at(-1).card)){
     const play=s.table.at(-1)
     scene?.event('play',play);sound('flick')
     if(play.call)speak(play)
+  }
+  if(s.phase==='trick'){
+    // Collect before the server advances, so the seventh packet is visible
+    // before the result dialog. Late viewers join at the current point.
+    const elapsed=room?Math.max(0,Math.min(trickTime,trickTime-(deadline-Date.now()))):0
+    scene?.event('take',{seat:s.turn,elapsed})
+    const gatherAt=trickTime*.46-elapsed
+    later(()=>{packed=true;tableStack([]);if(gatherAt>=0)sound('gather',.58);flat()},Math.max(0,gatherAt))
+    if(elapsed<trickTime*landing)later(()=>sound('flick',.24),trickTime*landing-elapsed)
   }
   if(s.result){
     const winner=s.history.at(-1)?.winner??s.turn
@@ -408,7 +442,7 @@ function display(s,remaining=null){
     },2000)
     if(mode!=='practice'||s.phase==='over'||s.phase==='round')return
     if(s.phase==='trick'||s.turn!==me){
-      turnTimer=setTimeout(()=>act(bot(view(raw,s.turn),s.turn),s.turn),s.phase==='trick'?1950:s.phase==='choose'?1550:1220)
+      turnTimer=setTimeout(()=>act(bot(view(raw,s.turn),s.turn),s.turn),s.phase==='trick'?trickTime:s.phase==='choose'?1550:1220)
     }
   }
   if(delay)later(finish,delay)
@@ -482,6 +516,7 @@ function homeScreen(){
   lastSpeech=null
   inGame(false)
   hand.clear();hide();scene?.pause(true);scene?.reset()
+  tableStack([])
   for(const t of tags)t.innerHTML=''
   $('#score').innerHTML=$('#trump').innerHTML=$('#options').innerHTML=$('#status').innerHTML=$('#message').innerHTML=''
   game.hidden=true;home.hidden=false

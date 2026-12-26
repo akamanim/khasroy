@@ -1,6 +1,7 @@
 // Server-only room reducer. The HTTP handler supplies an authenticated token
 // digest and the server clock. No seat, clock, game or host is taken from JSON.
 import { start, move, bot, view } from '../../../public/kort/rules.js'
+import { lengths, trickTime } from '../../../public/kort/dealing.js'
 
 const profiles = new Map([
   [0,'Арсен'],[2,'Ричард'],[3,'Джеймс'],[5,'Данте'],[6,'Кай'],
@@ -8,8 +9,8 @@ const profiles = new Map([
 ])
 const seats = [0,1,2,3]
 const available = [2,1,3,0]
-const fullDeal = 5200, firstFive = 1900, rest = 3600, think = 1250, human = 35000
-const auto = {trick:2000, round:7500}
+const think = 1250, human = 35000
+const auto = {trick:trickTime, round:7500}
 const fail = message => { throw new Error(message) }
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296
 const active = room => room.game!==null && room.game.phase!=='over'
@@ -69,7 +70,7 @@ function timed(room, game, now, delay) {
 
 function advance(room, action, now) {
   const game=move(room.game,room.game.turn,action,random)
-  const delay=game.phase==='choose' ? firstFive : room.game.phase==='choose' ? rest : 0
+  const delay=game.phase==='choose' ? lengths.first : room.game.phase==='choose' ? lengths.rest : 0
   // Even a long-disconnected room advances by just one step. Everyone sees
   // the same trick before it clears, and the next player gets their full turn.
   return timed(room,game,now,delay)
@@ -129,7 +130,7 @@ export function updateRoom(room, hash, body, now) {
     const next=lobby(room)
     for(const seat of seats) if (!next.players[seat]) next.players[seat]=person(next.players,null)
     const game=start({dealer:Math.floor(random()*4),random})
-    return timed(next,game,now,fullDeal)
+    return timed(next,game,now,lengths.full)
   }
   if (op==='move') {
     if (!active(room)) fail('Сейчас нет активного матча')

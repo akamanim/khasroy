@@ -1,6 +1,7 @@
 // node tests/kort-rooms.mjs
 import assert from 'node:assert/strict'
 import { bot, view } from '../public/kort/rules.js'
+import { dealPlan, lengths } from '../public/kort/dealing.js'
 import { createRoom, updateRoom, snapshot } from '../supabase/functions/khasroy-kort/room.js'
 
 const eq=assert.deepEqual
@@ -14,6 +15,41 @@ const poll=(room,at,who=owner)=>updateRoom(room,who,{op:'poll'},at)
 const launch=room=>updateRoom(room,owner,{op:'start'},time)
 const act=(room,who,action,at=room.readyAt)=>updateRoom(room,who,{op:'move',action},at)
 const suggestion=room=>bot(view(room.game,room.game.turn),room.game.turn)
+
+// The open thirteenth is part of the last four, not another lap.
+// Every lap includes one full second from landing to the next motion.
+for(const dealer of players){
+  const order=players.map(i=>(dealer+i+1)%4)
+  const full=dealPlan('full',dealer)
+  const first=dealPlan('first',dealer)
+  const rest=dealPlan('rest',dealer)
+  eq(first.seq.length,1)
+  eq(full.seq.length,12)
+  assert(full.duration>5200)
+  eq([...first.seq,...rest.seq].map(p=>[p.seat,p.n,p.reveal]),
+    full.seq.map(p=>[p.seat,p.n,p.reveal]))
+  for(const plan of [full,rest]){
+    eq(plan.duration,lengths[plan.step])
+    const counts=players.map(i=>plan.step==='rest'&&i===order[0]?5:0)
+    const waves=[0,1,2].map(w=>plan.seq.filter(p=>p.wave===w))
+    waves.forEach((packets,w)=>{
+      eq(packets.map(p=>p.seat),plan.step==='rest'&&!w?order.slice(1):order)
+      for(const p of packets){
+        eq(p.n,w===0?5:4)
+        eq(p.reveal,w===2)
+        assert(p.land>p.handAt&&p.handAt>=p.start)
+        counts[p.seat]+=p.n
+      }
+      eq(counts,Array(4).fill([5,9,13][w]))
+      const land=packets.at(-1).land
+      const next=waves[w+1]?.[0].start??plan.duration
+      eq(next-land,1000)
+      const late=dealPlan(plan.step,dealer,plan.duration-land-200)
+      eq(late.offset,land+200)
+      eq(late.seq,plan.seq)
+    })
+  }
+}
 
 for (const hash of [null,undefined,'',' ',{}]) {
   assert.throws(()=>createRoom(hash,{},time),/ключ/)
@@ -64,12 +100,12 @@ assert.throws(()=>updateRoom(game,guest,{op:'seat',seat:2},time),/нельзя/)
 assert.throws(()=>updateRoom(game,stranger,{op:'join'},time),/идёт матч/)
 eq(snapshot(game,stranger,time).game,null)
 assert.equal(updateRoom(game,partner,{op:'join'},time),game)
-eq(game.readyAt,time+5200)
-eq(game.deadline,time+5200+35000)
+eq(game.readyAt,time+lengths.full)
+eq(game.deadline,time+lengths.full+35000)
 
 for(const i of players) {
   const snap=snapshot(game,keys[i],time+200)
-  eq([snap.delay,snap.remaining,snap.me,snap.host],[5000,40000,i,i===0])
+  eq([snap.delay,snap.remaining,snap.me,snap.host],[lengths.full-200,lengths.full-200+35000,i,i===0])
   eq(snap.game.hand,game.game.hands[i])
   assert(!('hands' in snap.game || 'deck' in snap.game))
   assert(!keys.some(k=>JSON.stringify(snap).includes(k)))
@@ -92,7 +128,7 @@ assert(played.game.table.length===1 || played.game.phase==='choose')
 const late=poll(game,game.deadline+100000)
 eq(late.game.phase,played.game.phase)
 eq(late.game.table,played.game.table)
-eq(late.readyAt,game.deadline+100000+(played.game.phase==='choose'?1900:0))
+eq(late.readyAt,game.deadline+100000+(played.game.phase==='choose'?lengths.first:0))
 assert.equal(poll(late,game.deadline+100000),late)
 
 // A departed player loses access to the hand and the replacement cannot
@@ -116,12 +152,12 @@ eq(closing,{players:[null,null,null,null],game:null,host:-1,deadline:0,readyAt:0
 const end={...game,game:{...game.game,phase:'round',result:{team:0,kind:'win',points:1}}}
 const choose=poll(end,end.deadline)
 eq(choose.game.phase,'choose')
-eq(choose.readyAt,end.deadline+1900)
+eq(choose.readyAt,end.deadline+lengths.first)
 const holder=keys[choose.game.holder]
 eq(snapshot(choose,holder,end.deadline).game.hand.length,5)
 const rest=act(choose,holder,{type:'choose',suit:'13'})
 eq(rest.game.phase,'play')
-eq(rest.readyAt,choose.readyAt+3600)
+eq(rest.readyAt,choose.readyAt+lengths.rest)
 eq(rest.game.hand,undefined)
 eq(snapshot(rest,holder,rest.readyAt).game.hand.length,13)
 
@@ -132,7 +168,7 @@ let now=time
 while(solo.game.phase!=='over') {
   assert(++steps<10000)
   const {game:g,readyAt,deadline}=solo
-  const wait=({trick:2000,round:7500})[g.phase]??(solo.players[g.turn].bot?1250:35000)
+  const wait=({trick:3200,round:7500})[g.phase]??(solo.players[g.turn].bot?1250:35000)
   eq(deadline-readyAt,wait)
   assert.equal(poll(solo,deadline-1),solo)
   if(g.phase==='trick'||g.phase==='round') {
@@ -142,7 +178,7 @@ while(solo.game.phase!=='over') {
   const prev=JSON.stringify(solo)
   const next=poll(solo,now)
   eq(JSON.stringify(solo),prev)
-  const delay=next.game.phase==='choose'?1900:g.phase==='choose'?3600:0
+  const delay=next.game.phase==='choose'?lengths.first:g.phase==='choose'?lengths.rest:0
   eq(snapshot(next,owner,now).delay,delay)
   solo=JSON.parse(JSON.stringify(next))
 }
@@ -153,6 +189,6 @@ eq(snapshot(newGuest,guest,now).game,null)
 eq(newGuest.players[2].hash,guest)
 const rematch=updateRoom(solo,owner,{op:'start'},now)
 eq(rematch.game.scores,[0,0])
-eq(rematch.readyAt,now+5200)
+eq(rematch.readyAt,now+lengths.full)
 eq(rematch.players,solo.players)
 console.log('Kort room tests passed, including a full match of',steps,'clock-driven transitions')

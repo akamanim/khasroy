@@ -41,8 +41,8 @@ async function atmosphere(){
     return
   }
   if(bed||!ctx)return
-  const breeze=await clip('/kort/breeze.mp3')
-  if(active&&!bed)bed=play(breeze,.14,1,true)
+  const chatter=await clip('/kort/teahouse.mp3')
+  if(active&&!bed)bed=play(chatter,.24,1,true)
 }
 export function inGame(value){
   active=value
