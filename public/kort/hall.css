@@ -104,7 +104,7 @@
  .shortcuts button{font-size:12px}
  #tables button{height:50px}
  .portraits{width:60px}
- #emoteKey{bottom:calc(var(--bottom) + 110px);padding:8px}
+ #emoteKey{left:calc(var(--px) + 43px);bottom:calc(var(--bottom) + 5px);padding:7px}
  #emoteBar{bottom:calc(var(--bottom) + 60px)}
 }
 @media(min-aspect-ratio:11/10) and (min-height:551px){

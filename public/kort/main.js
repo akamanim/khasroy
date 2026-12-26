@@ -1,6 +1,6 @@
 import {start,view,move,legal,bot,declarations} from './rules.js'
-import {landing} from './tricks.js'
-import {cardFace,makeHand} from './hand.js'
+import {landing} from './tricks.js?v=kort-26b'
+import {cardFace,makeHand} from './hand.js?v=kort-26b'
 import {exhibition} from './exhibition.js'
 import {boutique} from './boutique.js'
 import {dealPlan,lengths,trickTime,roundTime} from './dealing.js'
@@ -233,18 +233,19 @@ function flat(){
     flat.append(c)
   }
   if(packed)return
-  for(const [i,t] of state.table.entries()){
+  for(const t of state.table){
     const c=document.createElement('canvas'),angle=(t.seat-me)*Math.PI/2
-    const x=50-6*Math.sin(angle),y=43+scale/flat.clientHeight*7*Math.cos(angle)
-    c.style.rotate=(i*6-8)+'deg'
+    const x=.5*flat.clientWidth-scale*.112*Math.sin(angle)
+    const y=.43*flat.clientHeight+scale*.112*Math.cos(angle)
+    c.style.width=scale*.085+'px'
     c.width=250;c.height=350
     c.getContext('2d').drawImage(cardFace(t.card),0,0,250,350)
-    c.style.left=x+'%';c.style.top=y+'%';flat.append(c)
+    c.style.left=x+'px';c.style.top=y+'px';flat.append(c)
     const caption=document.createElement('span')
     caption.textContent=t.seat===me&&mode!=='watch'?'Ты':players[t.seat].name
     caption.className='playedBy '+teamClass(t.seat)
-    caption.style.left=50-17*Math.sin(angle)+'%'
-    caption.style.top=43+scale/flat.clientHeight*18*Math.cos(angle)+'%'
+    caption.style.left=.5*flat.clientWidth-scale*.203*Math.sin(angle)+'px'
+    caption.style.top=.43*flat.clientHeight+scale*.202*Math.cos(angle)+'px'
     flat.append(caption)
   }
 }
@@ -257,7 +258,7 @@ async function setup(){
   $('#loading').hidden=false
   scenePromise=(async()=>{
     try{
-      const {makeScene}=await import('./scene.js')
+      const {makeScene}=await import('./scene.js?v=kort-26b')
       scene=await makeScene(canvas,{cardFace,anchor})
       scene.pause(!mode)
       if(state)scene.show(state,players,me)

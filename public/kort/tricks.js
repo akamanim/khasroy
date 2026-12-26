@@ -1,6 +1,6 @@
 // Positions are relative to the winner's edge of the table, facing inward.
 export const seatRadius=1.443, width=.147
-export const landing=.84
+export const landing=.84, playWidth=.38
 const mix=(a,b,v)=>a+(b-a)*v
 const curve=(t,a,b)=>{
  const u=Math.max(0,Math.min(1,(t-a)/(b-a)))
@@ -24,7 +24,7 @@ export function collect(t,slot){
  const x=mix(-.086,slot.x,place)-.105*Math.sin(pull*Math.PI)
  const z=mix(seatRadius-.132,slot.z,pull)
  const y=mix(.0225,slot.y,sweep)+.218*lift
- const size=mix(.519,.218,sweep)+(width-.218)*curve(t,.524,.76)
+ const size=mix(playWidth,.218,sweep)+(width-.218)*curve(t,.524,.76)
  const rx=mix(-.235,x-.032-.027*Math.sin(flip*Math.PI)-.021*flip,reach)
  const rz=mix(.403,z-.086+.034*pinch,reach)
  const ry=mix(.09,y+.051+.143*Math.sin(reach*Math.PI)+.009*pinch,reach)

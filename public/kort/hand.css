@@ -33,7 +33,6 @@
   overflow:visible;
 }
 .kh-hand .kh-card:disabled {cursor:default;opacity:1}
-.kh-wide .kh-card {border-radius:7% / 11%}
 .kh-card .kh-arrival,.kh-card .kh-raise,.kh-card canvas {
   display:block;
   position:absolute;
@@ -77,27 +76,23 @@
 }
 .kh-card.kh-trump.kh-lead .kh-crown {
   display:block;
-  top:10%;
-  left:0;
-  transform:translateX(-78%);
+  bottom:3%;
+  left:3%;
   background:linear-gradient(#ffe9ab,#d89e4c);
   color:#382204;
 }
 .kh-card.kh-open .kh-eye {
   display:block;
-  top:-6%;
-  left:46%;
-  transform:translate(-50%,-20%);
+  bottom:3%;
+  right:3%;
 }
-.kh-card.kh-compact .kh-eye {left:38%}
-.kh-wide .kh-open .kh-eye {left:80%}
 @media (hover:hover) and (pointer:fine) {
   .kh-card:enabled[aria-pressed="false"]:hover .kh-raise {transform:translateY(-4px)}
 }
 .kh-card:enabled:active .kh-raise {transform:translateY(-1px) scale(.965)}
 .kh-card[aria-pressed="true"] .kh-raise {
-  transform:translateY(calc(-1 * var(--kh-lift))) scale(1.02);
-  box-shadow:0 0 0 2px #ffde8b,0 0 0 4px #a86b1c,0 -4px 17px #f9bf5b99;
+  transform:translateY(calc(-1 * var(--kh-lift))) scale(1.01);
+  box-shadow:0 0 0 2px #ffde8b,0 0 0 3px #a86b1c,0 -4px 17px #f9bf5b99;
 }
 .kh-card[aria-pressed="true"] .kh-raise::after {
   box-shadow:inset 0 0 0 2px #fff2b3,inset 0 0 18px #ffb30063;
@@ -116,7 +111,7 @@
 .kh-hand .kh-ready .kh-raise {
   box-shadow:0 0 0 2px #ffe8af,0 0 20px #ffce6096,0 10px 25px #190f1175;
 }
-.kh-hand .kh-flying {pointer-events:none}
+#hand .kh-card.kh-flying {pointer-events:none}
 .kh-hand .kh-flying .kh-eye,.kh-hand .kh-flying .kh-crown {display:none}
 
 .kh-card.kh-arriving .kh-arrival {

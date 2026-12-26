@@ -116,7 +116,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
 /* The game surface extends under the controls, including the device safe areas. */
 #game{
   --bottom:max(env(safe-area-inset-bottom),8px);--top:max(env(safe-area-inset-top),12px);
-  --hand:clamp(158px,30dvh,348px);--glass:linear-gradient(120deg,#141321ee,#111626df);
+  --hand:clamp(150px,min(26dvh,45vw),320px);--glass:linear-gradient(120deg,#141321ee,#111626df);
   --glint:1px solid #f4d69a60;
   position:fixed;inset:0;isolation:isolate;overscroll-behavior:none;background:#201316;
 }
@@ -159,7 +159,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
 .right{right:var(--px)}
 #dock{bottom:var(--bottom);display:flex;flex-direction:column;align-items:center;padding:0 var(--px)}
 #hand{width:min(100%,770px);height:var(--hand)}
-#hand .kh-card{pointer-events:auto}
+#hand,#action{pointer-events:auto;touch-action:none}
 #action{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:49px;padding:6px 15px;border-radius:17px;position:relative;overflow:hidden;max-width:100%;text-align:left}
 #status{font-weight:700;font-size:15px;line-height:1.15;overflow-wrap:anywhere}
 #status small{display:block;font-weight:400;color:#ded6cc;font-size:12px;margin-top:2px}
@@ -204,8 +204,11 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
  #options button{padding:7px;margin:0;font-size:12px;gap:5px}
  #status{font-size:12px}
 }
+@media(min-width:651px) and (max-aspect-ratio:4/5){
+ .corner{bottom:calc(var(--hand) + var(--bottom) + 2px)}
+}
 @media(min-aspect-ratio:4/5) and (min-width:651px){
- #action{position:absolute;bottom:65px;left:calc(var(--px) + 2px);max-width:23vw;flex-wrap:wrap;gap:8px}
+ #action{position:absolute;bottom:65px;left:calc(var(--px) + 2px);max-width:calc(23.5vw - var(--px) - 8px);flex-wrap:wrap;gap:8px}
  #action:has(#count:empty){text-align:left}
  #message{left:auto;right:var(--px);transform:none;bottom:calc(var(--bottom) + 65px);max-width:22vw;padding:9px}
  #hand{width:min(53vw,770px)}
@@ -224,7 +227,7 @@ input#invite{letter-spacing:.17em;text-transform:uppercase;font-weight:700}
  #options button{margin:0;min-height:31px;padding:6px 8px;font-size:12px}
  #status{font-size:13px}
  #status small{font-size:11px}
- #hand{width:min(52vw,620px)}
+ #hand{width:min(52vw,620px);left:clamp(0px,calc(var(--px) - 2vw + 5px),calc(24vw - var(--px) - 39px))}
  .tag{padding:1px 5px;font-size:10px}
  #message{font-size:11px;left:auto;right:var(--px);transform:none;bottom:calc(var(--bottom) + 48px);max-width:20vw;padding:6px}
  .corner{bottom:calc(var(--bottom) + 5px)}

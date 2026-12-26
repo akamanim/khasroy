@@ -3,7 +3,7 @@ import {actor, child, sleeves, seated} from './actors.js'
 import {preparePigments} from '../poker/three/pigments.js'
 import {topchan} from './topchan.js'
 import {dealPlan,trickTime} from './dealing.js'
-import {seatRadius as R,pileAt,collect,width as packetWidth,landing} from './tricks.js'
+import {seatRadius as R,pileAt,collect,width as packetWidth,landing,playWidth} from './tricks.js?v=kort-26b'
 import {outfit} from './gear.js'
 
 const {sin, cos, PI, min, max, abs}=Math
@@ -100,32 +100,24 @@ function gesture({l,r},fan,action,t){
   default:right(-.234,.086,.401,.105,.41,-.12,.21)
  }
 }
-function orbitControls(canvas){
- let yaw=.585,pitch=0,mag=1,framing=0,manual=false
+export function orbitControls(canvas){
+ const home=.69,elevation=.99
+ let yaw=home,tilt=elevation,mag=1,dragging=false,pinching=false
  const pointers=new Map()
- const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  function dist(){
   const [a,b]=pointers.values()
   return b?Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY):0
  }
  const controls={
-  orbit:(a,b=0)=>{manual=true;yaw+=a;pitch=clamp(pitch+b,-.21,.44)},
-  zoom:f=>{manual=true;mag=clamp(mag*f,.74,1.85)},
-  reset:()=>{yaw=.585;pitch=0;mag=1;manual=false},
-  placement(camera,w,h,active,dt,sweep){
-   // One gentle dolly for the whole hand. Once the player takes control
-   // their view stays put until they ask to return to the home framing.
-   if(!manual&&!still)framing=clamp(framing+dt*(active?.72:-.78))
-   const shift=ease(framing)
-   const asp=w/h
-   const wide=asp>1.65, tall=asp<.79, d=5.72
-   const overhead=manual||still?0:sweep
-   const fov=max(3.99/asp,wide?4.14:4.58)/(mag*(1+shift*.062+overhead*.055))
-   // Lift the view smoothly over tall hairstyles / hats on all four axes.
-   // Keep enough headroom for a manual tilt without going past vertical.
-   const axis=curve(cos(yaw*4),-.8,.72)
-   const tilt=(tall?.50:.475)+pitch*(1-.72*axis)+.068*shift+.731*axis+overhead*.177
-   const aim=.10,center=tall?.405:wide?.504:.466
+  orbit(a,b=0){yaw+=a;tilt=clamp(tilt+b,.955,1.34)},
+  zoom(f){mag=clamp(mag*f,.81,1.5)},
+  reset(){pointers.clear();dragging=pinching=false;yaw=home;tilt=elevation;mag=1},
+  placement(camera,w,h){
+   // Only deliberate input changes the view. Keep the sight line above
+   // the closest player's hat, even when directly behind a seat.
+   const asp=w/h,wide=asp>1.65,tall=asp<.79,d=6.48
+   const fov=max(3.92/asp,wide?4.36:4.68)/mag
+   const aim=.10,center=tall?.405:wide?.45:.424
    camera.fov=2*Math.atan(fov/(2*d))*180/PI
    camera.aspect=asp
    camera.position.set(sin(yaw)*d*cos(tilt),aim+d*sin(tilt),cos(yaw)*d*cos(tilt))
@@ -136,23 +128,39 @@ function orbitControls(canvas){
   },
   remove(){for(const k in events)canvas.removeEventListener(k,events[k]);canvas.style.touchAction=oldTouch}
  }
- const done=e=>pointers.delete(e.pointerId)
+ function done(e){
+  pointers.delete(e.pointerId)
+  // Lifting one finger after a pinch must not turn the table.
+  if(!pointers.size)dragging=pinching=false
+ }
  const events={
   pointerdown(e){
-   if(e.button!==0)return
+   if(e.button!==0||pointers.size>=2||(!pointers.size&&!e.isPrimary))return
    pointers.set(e.pointerId,e)
+   if(pointers.size===2)pinching=true
    canvas.setPointerCapture?.(e.pointerId)
   },
   pointermove(e){
    const p=pointers.get(e.pointerId)
    if(!p)return
-   const d=dist()
+   const dx=p.clientX-e.clientX,dy=e.clientY-p.clientY
+   if(pinching){
+    const d=dist()
+    pointers.set(e.pointerId,e)
+    const next=dist()
+    if(d>12&&next>12)controls.zoom(next/d)
+    return
+   }
+   const distance=Math.hypot(dx,dy)
+   const dead=e.pointerType==='mouse'?3:8
+   if(!dragging&&distance<=dead)return
+   const scale=clamp(1.56/canvas.clientWidth,.0024,.004)*(dragging?1:1-dead/distance)
+   dragging=true
    pointers.set(e.pointerId,e)
-   if(d)controls.zoom(dist()/d)
-   else controls.orbit((p.clientX-e.clientX)*.007,(e.clientY-p.clientY)*.005)
+   controls.orbit(dx*scale,dy*scale*.72)
   },
   pointerup:done,pointercancel:done,lostpointercapture:done,
-  wheel(e){e.preventDefault();controls.zoom(Math.exp(-e.deltaY*.0012))},
+  wheel(e){e.preventDefault();controls.zoom(Math.exp(-e.deltaY*.001))},
   dblclick:controls.reset
  }
  const oldTouch=canvas.style.touchAction
@@ -217,10 +225,9 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
  })
  const played=seats3.map(publicCard)
  const exposed=seats3.map(publicCard)
- // The end facing the owner stays uncovered in all four rotations of a
- // trick. A jumbo index is printed here, aligned with the viewer. The
- // opposite end keeps the pip / court illustration from the common deck.
- const cardRadius=.275
+ // Offset each card to the same side of its radial line so the four
+ // footprints interlock with a gap. Keep space for the piles at radius .706.
+ const cardRadius=.373,offset=.133
  const labels=seats3.map((g,i)=>{
   const art=document.createElement('canvas'),ink=document.createElement('canvas')
   art.width=250;art.height=350;ink.width=384;ink.height=100
@@ -266,16 +273,13 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     c.fillStyle='#fffaf1'
     c.beginPath();c.roundRect(1,1,248,348,14);c.fill()
     c.strokeStyle='#d1b88a';c.lineWidth=3;c.stroke()
-    c.drawImage(src,54,37,142,276,85,185,80,155)
     c.save()
-    // Typeset the complete rank (including the tail of Q). Leave room
-    // for the widest "10" to rotate even at the short edge of the paper.
-    c.translate(125,93);c.rotate(-a)
+    c.translate(125,175);c.rotate(-a)
     c.fillStyle='HD'.includes(code[1])?'#bd1933':'#101824'
     c.textAlign='center'
-    c.font='bold 123px Georgia,"Times New Roman",serif'
-    c.fillText(code[0]==='T'?'10':code[0],-41,38,86)
-    c.drawImage(src,14,73,46,46,8,-39,76,76)
+    c.font='bold 146px Georgia,"Times New Roman",serif'
+    c.fillText(code[0]==='T'?'10':code[0],-47,43,105)
+    c.drawImage(src,12,71,50,50,11,-49,90,90)
     c.restore()
     face.map.needsUpdate=true
    }
@@ -284,8 +288,8 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    text.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion)
    const units=2*camera.position.length()*Math.tan(camera.fov*PI/360)/h
    const height=clamp(units*18,.118,.177)
-   const outer=.647+height*(.38+.39*inkWidth*abs(sin(toCam))**3)
-   text.position.set(-.34*sin(angle),.035,R-outer)
+   const outer=.652+height*(.42+.35*inkWidth*abs(sin(toCam))**3)
+   text.position.set(offset,.035,R-outer)
    text.scale.set(height*3.84,height,1)
   }
   return {write,label,text,face}
@@ -565,12 +569,11 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
   const value=item?.card
   labels[i].text.visible=false
   if(!value||deal||state.phase==='trick'&&(!motion||motion.t>=landing)){played[i].hide();return}
-  // Stay on the thrower's side of the centre; only the inner ends overlap.
+  // Every card keeps its own space until the winner collects the trick.
   const order=max(0,state.table.findIndex(c=>c.seat===i))
-  const scale=.519
-  const endX=0,endZ=R-cardRadius
-  let x=endX,y=.012+order*.007,z=endZ,width=scale
-  const endAngle=.058*sin(i*4+state.history.length*.76)
+  const endX=offset,endZ=R-cardRadius
+  let x=endX,y=.012+order*.007,z=endZ,width=playWidth
+  const endAngle=.024*sin(i*4+state.history.length*.76)
   let pitch=-PI/2,angle=endAngle
   if(motion?.sweep>0){
     const m=motion,winner=seats3[take.seat]
@@ -588,7 +591,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     const delta=direction-endAngle
     angle+=.5*Math.atan2(sin(2*delta),cos(2*delta))*align
     played[i].pose(m.flip<.5?value:'back',x,y,z,width,-PI/2,angle)
-    played[i].card.scale.x*=.901+.099*align
+    played[i].card.scale.y*=.89+.11*align
     if(align<.8)labels[i].label(value,endAngle,false)
     if(align>.55&&order>0)played[i].shadow.visible=false
     if(m.flip>0){
@@ -605,7 +608,7 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
     angle=.26*(1-gone)+endAngle*gone-.128*sin(PI*gone)
   }
   played[i].pose(u<.34?'back':value,x,y,z,width,pitch,angle,0)
-  played[i].card.scale.x*=1-.099*curve(u,.19,.91)
+  played[i].card.scale.y*=1-.11*curve(u,.19,.91)
   if(u>=.34)labels[i].label(value,endAngle,u>.83)
  }
  function resize(){
@@ -629,18 +632,15 @@ export async function makeScene(canvas,{cardFace,anchor=()=>{}}){
    motion=collect(clamp((now-take.started)/trickTime),take.slot)
    won[state.history.length].visible=motion.t>=landing
   }
-  // Lift the sight line over the two near shoulders only during collection.
-  const close=take&&[0,3].includes((take.seat-me+4)%4)
-  const sweep=motion?pulse(motion.t,.156,.523,.783,1)*(close?1:.42):0
-  controls.placement(camera,w,h,!deal&&(state.phase==='play'||state.phase==='trick')&&(state.table?.length||state.history?.length),dt,sweep)
+  controls.placement(camera,w,h)
   room.update(camera,time)
   const distribution=distribute(now)
   for(const i of seats){
    pose(i,now,dt,distribution)
    // Screen labels sit below near shoulders and above far heads.
    const g=seats3[i],near=(g.position.x*camera.position.x+g.position.z*camera.position.z)/(R*Math.hypot(camera.position.x,camera.position.z))
-   const front=near>.73
-   local.set(0,front?.022:1.078,front?-.13:.02).applyMatrix4(g.matrixWorld).project(camera)
+   const front=curve(near,.23,.62)
+   local.set(0,1.078-1.056*front,.02-.15*front).applyMatrix4(g.matrixWorld).project(camera)
    anchor(i,(local.x*.5+.5)*w,(.5-local.y*.5)*h,abs(local.x)<1.11&&abs(local.y)<1.16&&local.z<1)
   }
   renderer.render(scene,camera)
